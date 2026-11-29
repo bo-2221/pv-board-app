@@ -1,0 +1,353 @@
+// PV-Board – Desktop-App mit Tabs: Board · VCOM · pds
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor } = require('electron');
+const http = require('http');
+const path = require('path');
+const cfg = require('./config');
+const pve = require('./pve');
+
+const IS_MAC = process.platform === 'darwin';
+const BAR_H = 44;
+
+// ohne „Electron“ im User-Agent – manche Portale lehnen sonst ab
+app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').replace(/ (pv-board-app|PV-Board)\/\S+/i, '');
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+let win = null;
+const views = {};            // board, vcom, pds
+let active = 'board';
+let settingsOpen = false;
+let quitting = false;        // App beendet sich wirklich
+let countdown = null;        // { timer, tick, until }
+const pds = { phase: 'off', msg: '', secs: 0, used: false, managed: false, booting: false };
+
+const conf = () => cfg.load();
+const pdsOn = () => IS_MAC && !!conf().pdsEnabled;
+
+/* ---------------- Fenster und Tabs ---------------- */
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 950, minWidth: 900, minHeight: 600,
+    title: 'PV-Board', backgroundColor: '#1a2c4b', show: false,
+    titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 14, y: 14 },
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'shell-preload.js'), contextIsolation: true, sandbox: true, spellcheck: false }
+  });
+  if (!IS_MAC) win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'shell.html'));
+  win.once('ready-to-show', () => win.show());
+  win.on('resize', layout);
+  win.on('close', e => {             // Fenster schließen = ausblenden (wie bei Mac-Programmen üblich); Beenden mit Cmd+Q
+    if (IS_MAC && !quitting) { e.preventDefault(); win.hide(); }
+  });
+
+  views.board = makeView('board');
+  views.board.webContents.loadURL(conf().boardUrl);
+  if (pdsOn()) pdsBoot();
+  layout();
+}
+
+function makeView(id) {
+  const v = new WebContentsView({
+    webPreferences: { partition: 'persist:' + id, contextIsolation: true, sandbox: true, spellcheck: false }
+  });
+  v.setBackgroundColor(id === 'pds' ? '#000000' : '#ffffff');
+  win.contentView.addChildView(v);
+  v.setVisible(false);
+  const wc = v.webContents;
+  wc.setWindowOpenHandler(d => openHandler(id, d));
+  wc.on('will-navigate', (e, url) => navGuard(id, e, url));
+  wc.on('context-menu', (_e, p) => contextMenu(wc, p));
+  if (id === 'pds') {
+    wc.on('did-finish-load', injectCover);
+    wc.on('did-navigate-in-page', injectCover);
+  }
+  return v;
+}
+
+function layout() {
+  if (!win) return;
+  const [w, h] = win.getContentSize();
+  for (const [id, v] of Object.entries(views)) {
+    const show = id === active && !settingsOpen && (id !== 'pds' || pds.phase === 'ready');
+    v.setVisible(show);
+    if (show) v.setBounds({ x: 0, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) });
+  }
+  sendState();
+}
+
+function showTab(id) {
+  if (id === 'pds' && !pdsOn()) return;
+  if (id === 'vcom' && !views.vcom) { views.vcom = makeView('vcom'); views.vcom.webContents.loadURL(conf().vcomUrl); }
+  active = id;
+  if (id === 'pds') { pds.used = true; if (pds.phase === 'ready') guacCheck(); else if (['error', 'unreachable', 'nocfg'].includes(pds.phase)) pdsBoot(); }
+  layout();
+  const v = views[id];
+  if (v && v.getVisible?.()) v.webContents.focus();
+}
+
+function sendState() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('state', {
+    active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
+    pds: { phase: pds.phase, msg: pds.msg, secs: pds.secs },
+    vcomLoaded: !!views.vcom
+  });
+}
+
+/* ---------------- Links aus dem Board verteilen ---------------- */
+const isVcom = u => /(^|\.)meteocontrol\.(de|com)$/i.test(u.hostname);
+const isLocalPds = u => u.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/i.test(u.hostname) && (u.port || '80') === '8090';
+
+function routeUrl(raw, from) {
+  let u; try { u = new URL(raw); } catch (e) { return false; }
+  if (isVcom(u)) { openInVcom(u.href); return true; }
+  if (isLocalPds(u)) { pdsLink(u); return true; }
+  if (u.protocol === 'pvb-pds:') { helperLink(raw); return true; }
+  if (/^https?:$/.test(u.protocol)) {
+    const boardOrigin = new URL(conf().boardUrl).origin;
+    if (from === 'board' && u.origin === boardOrigin) return false;   // eigene Fenster des Boards (z. B. Druckansicht) normal öffnen
+    if (from === 'vcom' && isVcom(u)) return false;
+    shell.openExternal(u.href);
+    return true;
+  }
+  if (u.protocol === 'mailto:' || u.protocol === 'tel:' || u.protocol === 'ms-outlook:') { shell.openExternal(raw); return true; }
+  return false;
+}
+
+function openHandler(from, d) {
+  const u = d.url || '';
+  if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
+  if (from === 'vcom') {                                  // VCOM darf eigene Fenster öffnen (Berichte usw.)
+    try { if (isVcom(new URL(u))) return allowChild(from); } catch (e) {}
+  }
+  if (routeUrl(u, from)) return { action: 'deny' };
+  return allowChild(from);
+}
+const allowChild = from => ({ action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { partition: 'persist:' + from, contextIsolation: true, sandbox: true } } });
+
+function navGuard(from, e, url) {
+  let u; try { u = new URL(url); } catch (x) { return; }
+  if (u.protocol === 'pvb-pds:' || u.protocol === 'mailto:' || u.protocol === 'tel:' || u.protocol === 'ms-outlook:') { e.preventDefault(); routeUrl(url, from); return; }
+  if (from === 'board' && isVcom(u)) { e.preventDefault(); openInVcom(u.href); }
+}
+
+function openInVcom(url) {
+  if (!views.vcom) views.vcom = makeView('vcom');
+  views.vcom.webContents.loadURL(url);
+  showTab('vcom');
+}
+
+// Helfer-Links des Boards (Windows): pvb-pds://web/<base64url> und pvb-pds://open/<base64url>
+function helperLink(raw) {
+  const m = /^pvb-pds:\/\/(web|open)\/([A-Za-z0-9_-]+)/i.exec(raw);
+  let target = '';
+  if (m) { try { target = Buffer.from(m[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); } catch (e) {} }
+  if (m && m[1].toLowerCase() === 'web' && target) {
+    try { const u = new URL(target); if (isVcom(u)) return openInVcom(u.href); } catch (e) {}
+  }
+  if (m && m[1].toLowerCase() === 'open' && target && pdsOn()) { try { return pdsLink(new URL(target)); } catch (e) {} }
+  shell.openExternal(raw);   // Windows: den installierten Helfer machen lassen
+}
+
+// pds-Links (127.0.0.1:8090) an pds in der VM weitergeben und den pds-Tab zeigen
+function pdsLink(u) {
+  if (!pdsOn() || !conf().pdsLinkForward) return;
+  const target = `http://${conf().vmIp}:8090${u.pathname}${u.search}`;
+  const req = http.get(target, { timeout: 5000 }, res => { res.resume(); });
+  req.on('timeout', () => req.destroy());
+  req.on('error', () => { pds.msg = 'pds in der VM hat den Link nicht angenommen (Weiterleitung Port 8090 eingerichtet?)'; sendState(); });
+  showTab('pds');
+}
+
+// Das Board ruft pds-Links per fetch() im Hintergrund auf – hier abfangen (nur Board-Tab)
+function installBoardProtocol() {
+  const ses = session.fromPartition('persist:board');
+  ses.protocol.handle('http', async req => {
+    let u; try { u = new URL(req.url); } catch (e) { return net.fetch(req, { bypassCustomProtocolHandlers: true }); }
+    if (isLocalPds(u) && pdsOn()) { pdsLink(u); return new Response('', { status: 204 }); }
+    return net.fetch(req, { bypassCustomProtocolHandlers: true });
+  });
+}
+
+/* ---------------- Kontextmenü (Kopieren/Einfügen) ---------------- */
+function contextMenu(wc, p) {
+  const t = [];
+  if (p.isEditable) t.push({ role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { type: 'separator' }, { role: 'selectAll', label: 'Alles auswählen' });
+  else if (p.selectionText) t.push({ role: 'copy', label: 'Kopieren' });
+  if (p.linkURL && /^https?:/.test(p.linkURL)) t.push({ label: 'Link im Browser öffnen', click: () => shell.openExternal(p.linkURL) });
+  if (t.length) Menu.buildFromTemplate(t).popup({ window: win });
+}
+
+/* ---------------- pds: VM starten, Guacamole anmelden ---------------- */
+function setPds(phase, msg = '', secs = 0) { pds.phase = phase; pds.msg = msg; pds.secs = secs; layout(); }
+
+async function pdsBoot() {
+  if (!pdsOn() || pds.booting) return;
+  pds.booting = true;
+  try {
+    setPds('check', 'Proxmox wird gefragt …');
+    let st;
+    try { st = await pve.vmStatus(); }
+    catch (e) {
+      if (e.code === 'UNREACH') { pds.managed = false; return setPds('unreachable', 'Proxmox ist nicht erreichbar. Der pds-Tab funktioniert nur zu Hause im Heimnetz.'); }
+      if (e.code === 'NOCFG') return setPds('nocfg', 'Bitte in den Einstellungen den Proxmox-Token und das Guacamole-Passwort eintragen.');
+      return setPds('error', e.message);
+    }
+    pds.managed = true;
+    if (st !== 'running') { setPds('starting', 'Die pds-VM wird gestartet …'); await pve.vmStart(); }
+    const ok = await pve.waitRdp(240000, s => setPds('waitrdp', 'Die VM läuft, Windows wird hochgefahren.', s));
+    if (!ok) return setPds('error', 'Die VM ist gestartet, aber Windows meldet sich nicht (Remote Desktop nicht erreichbar).');
+    setPds('login', 'pds wird verbunden …');
+    const url = await pve.guacClientUrl();
+    if (!views.pds) views.pds = makeView('pds');
+    await views.pds.webContents.loadURL(url);
+    setPds('ready');
+  } catch (e) {
+    setPds('error', e.message || String(e));
+  } finally { pds.booting = false; }
+}
+
+// Guacamole-Sitzung abgelaufen? Dann neu anmelden
+async function guacCheck() {
+  const wc = views.pds?.webContents; if (!wc) return;
+  try {
+    const login = await wc.executeJavaScript("!!document.querySelector('.login-ui') && getComputedStyle(document.querySelector('.login-ui')).display!=='none'");
+    if (login || !/#\/client\//.test(wc.getURL())) { const url = await pve.guacClientUrl(); wc.loadURL(url); }
+  } catch (e) {}
+}
+
+// Sperrfläche über dem Minimieren-Knopf von pds (minimiert ließe es sich nicht zurückholen)
+function injectCover() {
+  const wc = views.pds?.webContents; if (!wc) return;
+  const m = conf().minCover;
+  const css = `position:fixed;top:0;right:${+m.right || 0}px;width:${+m.width || 0}px;height:${+m.height || 0}px;z-index:2147483647;cursor:not-allowed;background:${m.visible ? 'rgba(220,40,40,.45)' : 'transparent'}`;
+  wc.executeJavaScript(`(function(){var d=document.getElementById('pvb-mincover');if(!d){d=document.createElement('div');d.id='pvb-mincover';d.title='Minimieren ist im pds-Tab abgeschaltet – einfach zum Board-Tab wechseln';['mousedown','mouseup','click','dblclick','pointerdown','pointerup'].forEach(function(t){d.addEventListener(t,function(e){e.stopPropagation();e.preventDefault()},true)});document.documentElement.appendChild(d)}d.style.cssText=${JSON.stringify(css)};})()`).catch(() => {});
+}
+
+/* ---------------- Beenden: VM nach Wartezeit herunterfahren ---------------- */
+async function askQuit() {
+  const mins = Math.max(0, Math.round(+conf().shutdownDelayMin || 0));
+  const detail = (pds.used ? 'pds ist noch geöffnet. Nicht gespeicherte Eingaben in pds gehen beim Herunterfahren verloren.\n\n' : '') +
+    (mins ? `Die pds-VM wird in ${mins} Minute${mins === 1 ? '' : 'n'} heruntergefahren. Öffnest du PV-Board vorher wieder, bleibt sie an.` : 'Die pds-VM wird jetzt heruntergefahren.');
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: 'PV-Board beenden', message: 'PV-Board beenden?', detail,
+    buttons: ['Beenden', 'Beenden, VM laufen lassen', 'Abbrechen'], defaultId: 0, cancelId: 2, noLink: true
+  });
+  if (r.response === 2) return;
+  if (r.response === 1) { quitting = true; app.quit(); return; }
+  startCountdown(mins);
+}
+
+function startCountdown(mins) {
+  if (views.pds) views.pds.webContents.loadURL('about:blank');   // Guacamole-Verbindung trennen
+  pds.used = false; setPds('off');
+  if (!mins) return shutdownAndQuit();
+  win.hide();
+  const until = Date.now() + mins * 60000;
+  const tick = () => { const left = Math.ceil((until - Date.now()) / 60000); if (IS_MAC) app.dock.setBadge(left > 0 ? String(left) : ''); };
+  tick();
+  countdown = { until, tick: setInterval(tick, 15000), timer: setTimeout(shutdownAndQuit, mins * 60000) };
+}
+
+function cancelCountdown() {
+  if (!countdown) return false;
+  clearTimeout(countdown.timer); clearInterval(countdown.tick); countdown = null;
+  if (IS_MAC) app.dock.setBadge('');
+  win.show();
+  pdsBoot();
+  return true;
+}
+
+async function shutdownAndQuit() {
+  if (countdown) { clearTimeout(countdown.timer); clearInterval(countdown.tick); countdown = null; }
+  if (IS_MAC) app.dock.setBadge('');
+  try { await pve.vmShutdown(); } catch (e) {}
+  quitting = true;
+  app.quit();
+}
+
+/* ---------------- Menü ---------------- */
+function buildMenu() {
+  const tabs = [
+    { label: 'Board', accelerator: 'CmdOrCtrl+1', click: () => showTab('board') },
+    { label: 'VCOM', accelerator: 'CmdOrCtrl+2', click: () => showTab('vcom') },
+    ...(pdsOn() ? [{ label: 'pds', accelerator: 'CmdOrCtrl+3', click: () => showTab('pds') }] : [])
+  ];
+  const t = [
+    ...(IS_MAC ? [{ label: 'PV-Board', submenu: [
+      { role: 'about', label: 'Über PV-Board' }, { type: 'separator' },
+      { label: 'Einstellungen …', accelerator: 'Cmd+,', click: () => win?.webContents.send('open-settings') },
+      { type: 'separator' }, { role: 'hide', label: 'PV-Board ausblenden' }, { role: 'hideOthers', label: 'Andere ausblenden' }, { type: 'separator' },
+      { role: 'quit', label: 'PV-Board beenden' }] }] : []),
+    { label: 'Bearbeiten', submenu: [
+      { role: 'undo', label: 'Widerrufen' }, { role: 'redo', label: 'Wiederholen' }, { type: 'separator' },
+      { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' }, { role: 'selectAll', label: 'Alles auswählen' }] },
+    { label: 'Ansicht', submenu: [
+      ...tabs, { type: 'separator' },
+      { label: 'Neu laden', accelerator: 'CmdOrCtrl+R', click: () => action('reload') },
+      { label: 'Zurück', accelerator: 'CmdOrCtrl+[', click: () => action('back') },
+      { type: 'separator' },
+      { label: 'Entwicklerwerkzeuge', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'Ctrl+Shift+I', click: () => views[active]?.webContents.openDevTools({ mode: 'detach' }) },
+      { role: 'togglefullscreen', label: 'Vollbild' }] },
+    { role: 'windowMenu', label: 'Fenster' }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(t));
+}
+
+function action(a) {
+  const v = views[active];
+  if (a === 'reload') {
+    if (active === 'pds') { if (pds.phase === 'ready') pve.guacClientUrl().then(u => views.pds.webContents.loadURL(u)).catch(e => setPds('error', e.message)); else pdsBoot(); }
+    else v?.webContents.reload();
+  }
+  if (a === 'back' && v?.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack();
+  if (a === 'home') { if (active === 'board') v?.webContents.loadURL(conf().boardUrl); if (active === 'vcom') v?.webContents.loadURL(conf().vcomUrl); }
+  if (a === 'external') { const u = v?.webContents.getURL(); if (u && /^https?:/.test(u) && active !== 'pds') shell.openExternal(u); }
+}
+
+/* ---------------- IPC ---------------- */
+ipcMain.on('tab', (_e, id) => showTab(id));
+ipcMain.on('action', (_e, a) => action(a));
+ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });
+ipcMain.on('pds-retry', () => pdsBoot());
+ipcMain.handle('settings-get', () => cfg.publicView());
+ipcMain.handle('settings-save', (_e, s) => {
+  const before = conf();
+  const oldBoard = before.boardUrl, oldPds = pdsOn();
+  if (s && s.forgetCert) s.pveFingerprint = '';
+  cfg.save(s || {});
+  if (conf().boardUrl !== oldBoard) views.board.webContents.loadURL(conf().boardUrl);
+  buildMenu();
+  if (pdsOn() && (!oldPds || ['error', 'unreachable', 'nocfg', 'off'].includes(pds.phase))) pdsBoot();
+  if (!pdsOn() && active === 'pds') active = 'board';
+  injectCover();
+  layout();
+  return cfg.publicView();
+});
+ipcMain.handle('test-pve', async () => { try { const st = await pve.vmStatus(); return { ok: true, msg: 'Verbindung klappt – VM ' + conf().pveVmid + ' ist ' + ({ running: 'eingeschaltet', stopped: 'ausgeschaltet', paused: 'pausiert' }[st] || st) }; } catch (e) { return { ok: false, msg: e.message }; } });
+ipcMain.handle('test-guac', async () => { try { await pve.guacClientUrl(); return { ok: true, msg: 'Anmeldung klappt, Verbindung „' + conf().guacConnection + '“ gefunden' }; } catch (e) { return { ok: false, msg: e.message }; } });
+
+/* ---------------- App-Ablauf ---------------- */
+app.whenReady().then(() => {
+  installBoardProtocol();
+  buildMenu();
+  createWindow();
+  powerMonitor.on('shutdown', () => {          // Mac wird ausgeschaltet: VM ohne Nachfrage herunterfahren
+    if (pds.managed) pve.vmShutdown().catch(() => {});
+    quitting = true;
+  });
+});
+
+app.on('second-instance', () => { if (win) { if (!cancelCountdown()) win.show(); win.focus(); } });
+app.on('activate', () => { if (!win) return; if (!cancelCountdown()) win.show(); });
+
+app.on('before-quit', e => {
+  if (quitting) return;
+  if (countdown) { e.preventDefault(); return; }               // läuft schon: Herunterfahren abwarten
+  if (pdsOn() && pds.managed) { e.preventDefault(); if (!win.isVisible()) win.show(); askQuit(); return; }
+  quitting = true;
+});
+
+app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });
