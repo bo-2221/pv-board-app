@@ -2,7 +2,8 @@ name: App bauen
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['README.md']
   workflow_dispatch:
 
 permissions:
@@ -36,9 +37,15 @@ jobs:
             dist/*.zip
             dist/*.exe
           if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Versionsnummer lesen
+        id: ver
+        shell: bash
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: PV-Board ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/*.dmg
             dist/*.zip

@@ -11,7 +11,7 @@ Das PV-Board als eigene App mit Tabs **Board · VCOM · pds**.
 GitHub baut die App automatisch:
 
 - **Actions > App bauen > Run workflow** – die fertigen Dateien liegen danach beim Lauf unter „Artifacts“.
-- Oder einen Tag `v1.0.0` usw. hochladen – dann entsteht ein Release mit den Dateien.
+- Bei jedem Hochladen auf `main` entsteht automatisch ein Release (Version aus `package.json`) mit den Dateien unter „Releases“.
 
 Ergebnis:
 - Mac: `PV-Board-<Version>-arm64.dmg` (Apple-Chip) bzw. `…-x64.dmg` (Intel)
