@@ -11,7 +11,8 @@
   .bar{height:44px;background:var(--bar);display:flex;align-items:center;gap:6px;padding:0 10px;-webkit-app-region:drag;border-bottom:1px solid #0f1d33}
   body.mac .bar{padding-left:84px}
   .bar button,.bar .tab{-webkit-app-region:no-drag}
-  .tabs{display:flex;gap:4px}
+  .tabs{display:flex;gap:4px;align-items:center}
+  .tabs .sep{width:1px;height:18px;background:rgba(255,255,255,.22);flex:none}
   .tab{display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;cursor:pointer}
   .tab:hover{background:rgba(255,255,255,.07);color:var(--txt)}
   .tab.on{background:var(--bar2);color:#fff;box-shadow:inset 0 -2px 0 var(--sun)}
@@ -64,7 +65,9 @@
 <div class="bar">
   <div class="tabs" id="tabs">
     <button class="tab" data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>Board</button>
+    <span class="sep"></span>
     <button class="tab" data-tab="vcom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>VCOM</button>
+    <span class="sep" id="sepPds" hidden></span>
     <button class="tab" data-tab="pds" id="tabPds" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>pds<span class="dot" id="pdsDot"></span></button>
   </div>
   <div class="sp"></div>
@@ -91,6 +94,9 @@
     <h3>Board und VCOM</h3>
     <div class="row"><label for="boardUrl">Adresse des Boards</label><input type="text" id="boardUrl"></div>
     <div class="row"><label for="vcomUrl">VCOM-Startseite</label><input type="text" id="vcomUrl"></div>
+    <div class="row"><label for="vcomUser">VCOM-Benutzer</label><input type="text" id="vcomUser" autocomplete="off"></div>
+    <div class="row"><label for="vcomPassword">VCOM-Passwort<span class="tag" id="hasVcom"></span></label><input type="password" id="vcomPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div>
+    <p class="h" style="margin:4px 0 0">Wird bei der VCOM-Anmeldung automatisch eingetragen – angemeldet wird erst mit deinem Klick.</p>
   </div>
 
   <div class="card" id="cPds">
@@ -157,7 +163,7 @@ const PH = {
 
 function render() {
   document.body.classList.toggle('mac', !!st.isMac);
-  $('#tabPds').hidden = !st.pdsEnabled;
+  $('#tabPds').hidden = !st.pdsEnabled; $('#sepPds').hidden = !st.pdsEnabled;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));
   const ph = st.pds?.phase || 'off', dot = $('#pdsDot');
   dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login'].includes(ph) ? 'busy' : ph === 'off' ? '' : 'err');
@@ -187,13 +193,14 @@ pvb.on('open-settings', () => openSet());
 
 /* Einstellungen */
 let setOpen = false;
-const F = ['boardUrl', 'vcomUrl', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'guacUrl', 'guacUser', 'guacConnection'];
+const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'guacUrl', 'guacUser', 'guacConnection'];
 async function openSet() {
   const c = await pvb.getSettings();
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward;
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
+  $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
   $('#curVer').textContent = c.version; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)'; $('#mUpd').textContent = '';
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
@@ -208,7 +215,7 @@ function collect() {
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
   o.pdsEnabled = $('#pdsEnabled').checked; o.pdsLinkForward = $('#pdsLinkForward').checked;
-  o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim();
+  o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim(); o.vcomPassword = $('#vcomPassword').value;
   o.minCover = { right: +$('#cRight').value || 0, width: +$('#cWidth').value || 0, height: +$('#cHeight').value || 0, visible: $('#cVisible').checked };
   return o;
 }
@@ -218,6 +225,7 @@ async function saveSet(extra) {
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
   $('#ghToken').value = ''; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)';
+  $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
   return c;
 }
 $('#sClose').onclick = closeSet;

@@ -90,6 +90,10 @@ function makeView(id) {
   wc.setWindowOpenHandler(d => openHandler(id, d));
   wc.on('will-navigate', (e, url) => navGuard(id, e, url));
   wc.on('context-menu', (_e, p) => contextMenu(wc, p));
+  if (id === 'vcom') {
+    wc.on('did-finish-load', vcomFill);
+    wc.on('did-navigate-in-page', vcomFill);
+  }
   if (id === 'pds') {
     wc.on('did-finish-load', injectCover);
     wc.on('did-navigate-in-page', injectCover);
@@ -250,6 +254,27 @@ async function guacCheck() {
   } catch (e) {}
 }
 
+// VCOM-Anmeldung vorausfüllen (nur auf Seiten von meteocontrol, nur ausfüllen – nicht absenden)
+function vcomFill() {
+  const wc = views.vcom?.webContents; if (!wc) return;
+  let u; try { u = new URL(wc.getURL()); } catch (e) { return; }
+  if (u.protocol !== 'https:' || !isVcom(u)) return;
+  const user = conf().vcomUser || '', pw = cfg.getSecret('vcomPassword');
+  if (!user && !pw) return;
+  wc.executeJavaScript(`(function(U,P){
+    if(!/(^|\\.)meteocontrol\\.(de|com)$/i.test(location.hostname))return;
+    var set=function(el,v){if(!el||!v||el.value)return;var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
+    var vis=function(el){return el&&el.offsetParent!==null&&!el.disabled&&!el.readOnly};
+    var fill=function(){var pw=[].slice.call(document.querySelectorAll('input[type=password]')).filter(vis)[0];
+      var cand=[].slice.call(document.querySelectorAll('input[autocomplete=username],input[type=email],input[name*=user i],input[id*=user i],input[name*=login i],input[name*=mail i],input[type=text]')).filter(vis);
+      var us=cand[0];
+      if(pw&&!us){var all=[].slice.call(document.querySelectorAll('input')).filter(vis);var i=all.indexOf(pw);if(i>0)us=all[i-1]}
+      if(us)set(us,U);if(pw)set(pw,P);return !!pw};
+    if(fill())return;var n=0,mo=new MutationObserver(function(){if(fill()||++n>200)mo.disconnect()});
+    mo.observe(document.documentElement,{childList:true,subtree:true});setTimeout(function(){mo.disconnect()},20000);
+  })(${JSON.stringify(user)},${JSON.stringify(pw)})`).catch(() => {});
+}
+
 // Sperrfläche über dem Minimieren-Knopf von pds (minimiert ließe es sich nicht zurückholen)
 function injectCover() {
   const wc = views.pds?.webContents; if (!wc) return;
@@ -301,7 +326,9 @@ async function shutdownAndQuit() {
 }
 
 /* ---------------- Updates ---------------- */
+let lastCheck = 0;
 async function updateCheck(manual) {
+  lastCheck = Date.now();
   try {
     const r = await updater.check();
     upd.err = '';
@@ -370,6 +397,8 @@ ipcMain.handle('settings-save', (_e, s) => {
   const oldBoard = before.boardUrl, oldPds = pdsOn();
   if (s && s.forgetCert) s.pveFingerprint = '';
   cfg.save(s || {});
+  if (s && s.ghToken) updateCheck(false);
+  if (s && (s.vcomUser !== undefined || s.vcomPassword)) vcomFill();
   if (conf().boardUrl !== oldBoard) views.board.webContents.loadURL(conf().boardUrl);
   buildMenu();
   if (pdsOn() && (!oldPds || ['error', 'unreachable', 'nocfg', 'off'].includes(pds.phase))) pdsBoot();
@@ -387,7 +416,8 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   setTimeout(() => updateCheck(false), 8000);
-  setInterval(() => updateCheck(false), 6 * 3600 * 1000);
+  setInterval(() => updateCheck(false), 3600 * 1000);
+  win.on('focus', () => { if (Date.now() - lastCheck > 30 * 60000) updateCheck(false); });
   powerMonitor.on('shutdown', () => {          // Mac wird ausgeschaltet: VM ohne Nachfrage herunterfahren
     if (pds.managed) pve.vmShutdown().catch(() => {});
     quitting = true;
