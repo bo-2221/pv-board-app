@@ -191,7 +191,7 @@ async function pdsBoot() {
     let st;
     try { st = await pve.vmStatus(); }
     catch (e) {
-      if (e.code === 'UNREACH') { pds.managed = false; return setPds('unreachable', 'Proxmox ist nicht erreichbar. Der pds-Tab funktioniert nur zu Hause im Heimnetz.'); }
+      if (e.code === 'UNREACH') { pds.managed = false; return setPds('unreachable', 'Proxmox ist nicht erreichbar. Der pds-Tab funktioniert nur zu Hause im Heimnetz.\n\n' + e.message); }
       if (e.code === 'NOCFG') return setPds('nocfg', 'Bitte in den Einstellungen den Proxmox-Token und das Guacamole-Passwort eintragen.');
       return setPds('error', e.message);
     }

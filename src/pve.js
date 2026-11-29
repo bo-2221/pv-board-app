@@ -32,7 +32,12 @@ function pveRequest(method, p, timeout = 6000) {
       });
     });
     req.on('timeout', () => req.destroy(Object.assign(new Error('Proxmox nicht erreichbar'), { code: 'UNREACH' })));
-    req.on('error', e => reject(e.code === 'UNREACH' ? e : Object.assign(new Error('Proxmox nicht erreichbar'), { code: 'UNREACH', cause: e })));
+    req.on('error', e => {
+      if (e.code === 'UNREACH') return reject(e);
+      const hint = ['EHOSTUNREACH', 'ENETUNREACH', 'EPERM', 'EACCES'].includes(e.code) && process.platform === 'darwin'
+        ? ' – am Mac prüfen: Systemeinstellungen > Datenschutz & Sicherheit > Lokales Netzwerk > PV-Board einschalten' : '';
+      reject(Object.assign(new Error(`Proxmox nicht erreichbar (${e.code || e.message})${hint}`), { code: 'UNREACH', detail: e.code, cause: e }));
+    });
     req.end();
   });
 }
