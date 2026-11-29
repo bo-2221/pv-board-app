@@ -17,16 +17,20 @@ const cmpVer = (a, b) => {
   return 0;
 };
 
-function ghGet(url, { token, accept = 'application/vnd.github+json', file, onProgress } = {}, hops = 0) {
+let etag = '', lastRel = null;   // bedingte Abfrage: unveränderte Antworten (304) zählen bei GitHub nicht gegen das Abfrage-Limit
+
+function ghGet(url, { token, accept = 'application/vnd.github+json', file, onProgress, ifNoneMatch } = {}, hops = 0) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const headers = { 'User-Agent': 'PV-Board-App', Accept: accept };
     if (token && u.hostname === 'api.github.com') headers.Authorization = 'Bearer ' + token;   // Token nur an GitHub selbst, nicht an den Download-Server
+    if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
     https.get(u, { headers, timeout: 30000 }, res => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 5) {
         res.resume();
         return resolve(ghGet(new URL(res.headers.location, u).href, { token, accept, file, onProgress }, hops + 1));
       }
+      if (res.statusCode === 304) { res.resume(); return resolve({ notModified: true }); }
       if (res.statusCode === 401) { res.resume(); return reject(new Error('GitHub lehnt den Token ab (abgelaufen oder falsch)')); }
       if (res.statusCode === 404) { res.resume(); return reject(new Error('Kein Release gefunden oder der Token hat keinen Zugriff auf ' + REPO)); }
       if (res.statusCode >= 400) { res.resume(); return reject(new Error('GitHub antwortet mit ' + res.statusCode)); }
@@ -41,7 +45,7 @@ function ghGet(url, { token, accept = 'application/vnd.github+json', file, onPro
       }
       let body = '';
       res.on('data', d => { body += d; });
-      res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(new Error('GitHub: unerwartete Antwort')); } });
+      res.on('end', () => { if (res.headers.etag) etag = res.headers.etag; try { resolve(JSON.parse(body)); } catch (e) { reject(new Error('GitHub: unerwartete Antwort')); } });
     }).on('timeout', function () { this.destroy(new Error('GitHub nicht erreichbar')); }).on('error', e => reject(new Error('GitHub nicht erreichbar (' + (e.code || e.message) + ')')));
   });
 }
@@ -61,7 +65,8 @@ function pickAsset(rel) {
 async function check() {
   const token = cfg.getSecret('ghToken');
   if (!token) return null;
-  const rel = await ghGet(`https://api.github.com/repos/${REPO}/releases/latest`, { token });
+  let rel = await ghGet(`https://api.github.com/repos/${REPO}/releases/latest`, { token, ifNoneMatch: lastRel ? etag : '' });
+  if (rel?.notModified) rel = lastRel; else lastRel = rel;
   if (!rel?.tag_name || cmpVer(rel.tag_name, app.getVersion()) <= 0) return null;
   if (!pickAsset(rel)) return null;   // Build noch nicht fertig
   return { version: String(rel.tag_name).replace(/^v/, ''), rel };

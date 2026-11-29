@@ -415,8 +415,8 @@ app.whenReady().then(() => {
   installBoardProtocol();
   buildMenu();
   createWindow();
-  setTimeout(() => updateCheck(false), 8000);
-  setInterval(() => updateCheck(false), 3600 * 1000);
+  setTimeout(() => updateCheck(false), 3000);
+  setInterval(() => updateCheck(false), 30 * 1000);   // alle 30 s – wie beim Board erscheint ein neues Update nach wenigen Sekunden
   win.on('focus', () => { if (Date.now() - lastCheck > 30 * 60000) updateCheck(false); });
   powerMonitor.on('shutdown', () => {          // Mac wird ausgeschaltet: VM ohne Nachfrage herunterfahren
     if (pds.managed) pve.vmShutdown().catch(() => {});

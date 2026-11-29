@@ -13,9 +13,10 @@
   .bar button,.bar .tab{-webkit-app-region:no-drag}
   .tabs{display:flex;gap:4px;align-items:center}
   .tabs .sep{width:1px;height:18px;background:rgba(255,255,255,.22);flex:none}
-  .tab{display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;cursor:pointer}
+  .tab{position:relative;display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;cursor:pointer}
   .tab:hover{background:rgba(255,255,255,.07);color:var(--txt)}
-  .tab.on{background:var(--bar2);color:#fff;box-shadow:inset 0 -2px 0 var(--sun)}
+  .tab.on{background:var(--bar2);color:#fff}
+  .tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--sun);border-radius:0}
   .tab svg{width:16px;height:16px;flex:none}
   .dot{width:7px;height:7px;border-radius:50%;background:#7b8a9b;flex:none}
   .dot.ok{background:#4cc38a}.dot.busy{background:var(--sun);animation:pulse 1.2s infinite}.dot.err{background:#e5534b}
