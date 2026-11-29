@@ -1,0 +1,99 @@
+// Updates aus den GitHub-Releases (privates Repository, Lese-Token in den Einstellungen)
+// Die App lädt das Update selbst herunter – dadurch setzt macOS keine Sperrmarkierung (kein xattr nötig)
+const { app } = require('electron');
+const https = require('https');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, execFile } = require('child_process');
+const cfg = require('./config');
+
+const REPO = 'bo-2221/pv-board-app';
+const IS_MAC = process.platform === 'darwin';
+
+const cmpVer = (a, b) => {
+  const x = String(a).replace(/^v/, '').split('.').map(n => +n || 0), y = String(b).replace(/^v/, '').split('.').map(n => +n || 0);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+
+function ghGet(url, { token, accept = 'application/vnd.github+json', file, onProgress } = {}, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const headers = { 'User-Agent': 'PV-Board-App', Accept: accept };
+    if (token && u.hostname === 'api.github.com') headers.Authorization = 'Bearer ' + token;   // Token nur an GitHub selbst, nicht an den Download-Server
+    https.get(u, { headers, timeout: 30000 }, res => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 5) {
+        res.resume();
+        return resolve(ghGet(new URL(res.headers.location, u).href, { token, accept, file, onProgress }, hops + 1));
+      }
+      if (res.statusCode === 401) { res.resume(); return reject(new Error('GitHub lehnt den Token ab (abgelaufen oder falsch)')); }
+      if (res.statusCode === 404) { res.resume(); return reject(new Error('Kein Release gefunden oder der Token hat keinen Zugriff auf ' + REPO)); }
+      if (res.statusCode >= 400) { res.resume(); return reject(new Error('GitHub antwortet mit ' + res.statusCode)); }
+      if (file) {
+        const total = +res.headers['content-length'] || 0; let got = 0;
+        const out = fs.createWriteStream(file);
+        res.on('data', d => { got += d.length; if (total) onProgress?.(Math.round(got / total * 100)); });
+        res.pipe(out);
+        out.on('finish', () => out.close(() => resolve(file)));
+        out.on('error', reject);
+        return;
+      }
+      let body = '';
+      res.on('data', d => { body += d; });
+      res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(new Error('GitHub: unerwartete Antwort')); } });
+    }).on('timeout', function () { this.destroy(new Error('GitHub nicht erreichbar')); }).on('error', e => reject(new Error('GitHub nicht erreichbar (' + (e.code || e.message) + ')')));
+  });
+}
+
+function pickAsset(rel) {
+  const v = String(rel.tag_name).replace(/^v/, '');
+  const A = rel.assets || [];
+  if (IS_MAC) {
+    const name = process.arch === 'arm64' ? `PV-Board-${v}-arm64-mac.zip` : `PV-Board-${v}-mac.zip`;
+    return A.find(a => a.name === name);
+  }
+  if (process.env.PORTABLE_EXECUTABLE_FILE) return A.find(a => /portable.*\.exe$/i.test(a.name));
+  return A.find(a => /setup.*\.exe$/i.test(a.name));
+}
+
+// sucht nach einer neueren Version – gibt { version, notes } oder null zurück
+async function check() {
+  const token = cfg.getSecret('ghToken');
+  if (!token) return null;
+  const rel = await ghGet(`https://api.github.com/repos/${REPO}/releases/latest`, { token });
+  if (!rel?.tag_name || cmpVer(rel.tag_name, app.getVersion()) <= 0) return null;
+  if (!pickAsset(rel)) return null;   // Build noch nicht fertig
+  return { version: String(rel.tag_name).replace(/^v/, ''), rel };
+}
+
+const sh = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+// lädt herunter, ersetzt die App nach dem Beenden und startet sie neu; ruft quit() auf
+async function install(rel, onProgress, quit) {
+  const token = cfg.getSecret('ghToken');
+  const asset = pickAsset(rel);
+  if (!asset) throw new Error('Keine passende Datei im Release gefunden');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pvboard-update-'));
+  const file = path.join(dir, asset.name);
+  await ghGet(`https://api.github.com/repos/${REPO}/releases/assets/${asset.id}`, { token, accept: 'application/octet-stream', file, onProgress });
+
+  if (IS_MAC) {
+    const appPath = path.resolve(app.getPath('exe'), '..', '..', '..');   // …/PV-Board.app
+    if (!appPath.endsWith('.app')) throw new Error('Update nur in der installierten App möglich');
+    await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', file, dir], e => e ? rej(new Error('Entpacken fehlgeschlagen')) : res()));
+    const newApp = fs.readdirSync(dir).find(n => n.endsWith('.app'));
+    if (!newApp) throw new Error('Im Update fehlt die App');
+    const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done; rm -rf ${sh(appPath)} && /usr/bin/ditto ${sh(path.join(dir, newApp))} ${sh(appPath)}; /usr/bin/xattr -cr ${sh(appPath)}; /usr/bin/open ${sh(appPath)}; rm -rf ${sh(dir)}`;
+    spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
+  } else if (process.env.PORTABLE_EXECUTABLE_FILE) {
+    const target = process.env.PORTABLE_EXECUTABLE_FILE;
+    const script = `ping -n 4 127.0.0.1 >nul & move /y "${file}" "${target}" & start "" "${target}"`;
+    spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } else {
+    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();   // Installer übernimmt, App wird beendet
+  }
+  quit();
+}
+
+module.exports = { check, install, cmpVer };

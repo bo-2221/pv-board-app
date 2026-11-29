@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('pvb', {
   testPve: () => ipcRenderer.invoke('test-pve'),
   testGuac: () => ipcRenderer.invoke('test-guac'),
   pdsRetry: () => ipcRenderer.send('pds-retry'),
+  updateInstall: () => ipcRenderer.send('update-install'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {
     const ok = ['state', 'open-settings'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));

@@ -22,7 +22,7 @@ const DEFAULTS = {
   minCover: { right: 92, width: 46, height: 32, visible: false },   // Sperrfläche über dem Minimieren-Knopf von pds
   pveFingerprint: ''                  // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
 };
-const SECRET_KEYS = ['pveTokenSecret', 'guacPassword'];
+const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken'];
 
 const file = () => path.join(app.getPath('userData'), 'einstellungen.json');
 let cache = null;
@@ -72,7 +72,7 @@ function hasSecret(k) { return !!readSecrets()[k]; }
 // für die Einstellungsseite: alles außer Passwörtern, dazu nur „ist gesetzt“
 function publicView() {
   const c = load();
-  return { ...c, isMac: IS_MAC, has: Object.fromEntries(SECRET_KEYS.map(k => [k, hasSecret(k)])) };
+  return { ...c, isMac: IS_MAC, version: app.getVersion(), has: Object.fromEntries(SECRET_KEYS.map(k => [k, hasSecret(k)])) };
 }
 
 module.exports = { load, save, getSecret, publicView, IS_MAC };

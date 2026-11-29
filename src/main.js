@@ -4,6 +4,7 @@ const http = require('http');
 const path = require('path');
 const cfg = require('./config');
 const pve = require('./pve');
+const updater = require('./updater');
 
 const IS_MAC = process.platform === 'darwin';
 const BAR_H = 44;
@@ -20,6 +21,7 @@ let settingsOpen = false;
 let quitting = false;        // App beendet sich wirklich
 let countdown = null;        // { timer, tick, until }
 const pds = { phase: 'off', msg: '', secs: 0, used: false, managed: false, booting: false };
+const upd = { version: '', rel: null, busy: false, pct: 0, err: '' };
 
 const conf = () => cfg.load();
 const pdsOn = () => IS_MAC && !!conf().pdsEnabled;
@@ -92,7 +94,8 @@ function sendState() {
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
     pds: { phase: pds.phase, msg: pds.msg, secs: pds.secs },
-    vcomLoaded: !!views.vcom
+    vcomLoaded: !!views.vcom,
+    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err }
   });
 }
 
@@ -268,6 +271,24 @@ async function shutdownAndQuit() {
   app.quit();
 }
 
+/* ---------------- Updates ---------------- */
+async function updateCheck(manual) {
+  try {
+    const r = await updater.check();
+    upd.err = '';
+    if (r) { upd.version = r.version; upd.rel = r.rel; }
+    sendState();
+    return r ? { ok: true, msg: 'Version ' + r.version + ' ist verfügbar' } : { ok: true, msg: 'PV-Board ' + app.getVersion() + ' ist aktuell' };
+  } catch (e) { if (manual) return { ok: false, msg: e.message }; return null; }
+}
+async function updateInstall() {
+  if (!upd.rel || upd.busy) return;
+  upd.busy = true; upd.pct = 0; upd.err = ''; sendState();
+  try {
+    await updater.install(upd.rel, p => { upd.pct = p; sendState(); }, () => { quitting = true; app.quit(); });   // VM bleibt beim Update an
+  } catch (e) { upd.busy = false; upd.err = e.message; sendState(); }
+}
+
 /* ---------------- Menü ---------------- */
 function buildMenu() {
   const tabs = [
@@ -312,6 +333,8 @@ ipcMain.on('tab', (_e, id) => showTab(id));
 ipcMain.on('action', (_e, a) => action(a));
 ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });
 ipcMain.on('pds-retry', () => pdsBoot());
+ipcMain.on('update-install', () => updateInstall());
+ipcMain.handle('update-check', () => updateCheck(true));
 ipcMain.handle('settings-get', () => cfg.publicView());
 ipcMain.handle('settings-save', (_e, s) => {
   const before = conf();
@@ -334,6 +357,8 @@ app.whenReady().then(() => {
   installBoardProtocol();
   buildMenu();
   createWindow();
+  setTimeout(() => updateCheck(false), 8000);
+  setInterval(() => updateCheck(false), 6 * 3600 * 1000);
   powerMonitor.on('shutdown', () => {          // Mac wird ausgeschaltet: VM ohne Nachfrage herunterfahren
     if (pds.managed) pve.vmShutdown().catch(() => {});
     quitting = true;

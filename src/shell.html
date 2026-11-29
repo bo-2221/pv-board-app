@@ -56,6 +56,8 @@
   .msg.ok{color:var(--green)}.msg.err{color:var(--red)}
   .foot{display:flex;gap:8px;justify-content:flex-end;position:sticky;bottom:0;padding:12px 0;background:linear-gradient(transparent,var(--bg) 30%)}
   .tag{font-size:11px;color:#5b6b80;margin-left:6px}
+  .upd{-webkit-app-region:no-drag;height:28px;padding:0 12px;border-radius:8px;border:0;background:var(--sun);color:#1a2c4b;font:inherit;font-weight:600;cursor:pointer;margin-right:6px}
+  .upd:hover{background:var(--sun2)}.upd[disabled]{opacity:.8;cursor:default}
 </style>
 </head>
 <body>
@@ -67,6 +69,7 @@
   </div>
   <div class="sp"></div>
   <span class="status" id="status"></span>
+  <button class="upd" id="bUpd" hidden></button>
   <button class="ib" id="bBack" title="Zurück (Cmd+[)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
   <button class="ib" id="bReload" title="Neu laden (Cmd+R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
   <button class="ib" id="bExt" title="Aktuelle Seite im Browser öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></button>
@@ -116,6 +119,15 @@
     <div class="msg" id="mGuac"></div>
   </div>
 
+  <div class="card">
+    <h3>Updates</h3>
+    <p class="h">Die App lädt neue Versionen selbst von GitHub. Dafür braucht sie einen Lese-Token für das Repository pv-board-app.</p>
+    <div class="row"><label>Installierte Version</label><span id="curVer"></span></div>
+    <div class="row"><label for="ghToken">GitHub-Token<span class="tag" id="hasGh"></span></label><input type="password" id="ghToken" placeholder="leer lassen = unverändert" autocomplete="off"></div>
+    <div class="inl"><button class="btn" id="tUpd">Jetzt nach Updates suchen</button></div>
+    <div class="msg" id="mUpd"></div>
+  </div>
+
   <div class="card" id="cCover">
     <h3>Minimieren in pds sperren</h3>
     <p class="h">Eine unsichtbare Fläche liegt über dem Minimieren-Knopf von pds. Zum Ausrichten „sichtbar machen“ und Werte anpassen (Abstand von rechts, Breite, Höhe in Pixeln).</p>
@@ -135,6 +147,7 @@ $('#bBack').onclick = () => pvb.action('back');
 $('#bReload').onclick = () => pvb.action('reload');
 $('#bExt').onclick = () => pvb.action('external');
 $('#bSet').onclick = () => setOpen ? closeSet() : openSet();
+$('#bUpd').onclick = () => pvb.updateInstall();
 
 const PH = {
   check: ['pds wird vorbereitet', true], starting: ['pds-VM startet', true], waitrdp: ['Windows startet', true],
@@ -150,6 +163,11 @@ function render() {
   dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login'].includes(ph) ? 'busy' : ph === 'off' ? '' : 'err');
   const busy = ['check', 'starting', 'waitrdp', 'login'].includes(ph);
   $('#status').textContent = st.pdsEnabled && busy ? (PH[ph][0] + (st.pds.secs ? ` · ${st.pds.secs} s` : '') + ' …') : (st.pdsEnabled && ph === 'ready' && st.pds.msg ? st.pds.msg : '');
+  const u = st.update || {}, bu = $('#bUpd');
+  bu.hidden = !u.version;
+  bu.disabled = !!u.busy;
+  bu.textContent = u.busy ? `Update wird geladen … ${u.pct || 0} %` : u.err ? `Update ${u.version} – erneut versuchen` : `Update auf ${u.version}`;
+  bu.title = u.err || 'Neue Version laden und PV-Board neu starten (die pds-VM bleibt an)';
   const showPanel = !setOpen && st.active === 'pds' && ph !== 'ready';
   $('#panel').classList.toggle('show', showPanel);
   if (showPanel) {
@@ -175,7 +193,8 @@ async function openSet() {
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward;
-  $('#pveTokenSecret').value = ''; $('#guacPassword').value = '';
+  $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
+  $('#curVer').textContent = c.version; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)'; $('#mUpd').textContent = '';
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
   $('#cRight').value = c.minCover.right; $('#cWidth').value = c.minCover.width; $('#cHeight').value = c.minCover.height; $('#cVisible').checked = !!c.minCover.visible;
@@ -189,7 +208,7 @@ function collect() {
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
   o.pdsEnabled = $('#pdsEnabled').checked; o.pdsLinkForward = $('#pdsLinkForward').checked;
-  o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value;
+  o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim();
   o.minCover = { right: +$('#cRight').value || 0, width: +$('#cWidth').value || 0, height: +$('#cHeight').value || 0, visible: $('#cVisible').checked };
   return o;
 }
@@ -198,6 +217,7 @@ async function saveSet(extra) {
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = '';
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
+  $('#ghToken').value = ''; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)';
   return c;
 }
 $('#sClose').onclick = closeSet;
@@ -210,6 +230,7 @@ async function test(fn, out) {
 }
 $('#tPve').onclick = () => test(pvb.testPve, '#mPve');
 $('#tGuac').onclick = () => test(pvb.testGuac, '#mGuac');
+$('#tUpd').onclick = () => test(pvb.updateCheck, '#mUpd');
 $('#forgetCert').onclick = async () => { await saveSet({ forgetCert: true }); const m = $('#mPve'); m.className = 'msg ok'; m.textContent = 'Zertifikat wird beim nächsten Kontakt neu gelernt.'; };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && setOpen) closeSet(); });
 render();
