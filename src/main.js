@@ -1,5 +1,5 @@
 // PV-Board – Desktop-App mit Tabs: Board · VCOM · pds
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor, screen } = require('electron');
 const http = require('http');
 const path = require('path');
 const cfg = require('./config');
@@ -27,9 +27,30 @@ const conf = () => cfg.load();
 const pdsOn = () => IS_MAC && !!conf().pdsEnabled;
 
 /* ---------------- Fenster und Tabs ---------------- */
+// Fenstergröße vom letzten Mal – nur wenn sie noch auf einen angeschlossenen Bildschirm passt
+function savedBounds() {
+  const s = conf().winState;
+  if (!s || !s.width || !s.height) return { width: 1500, height: 950 };
+  const vis = screen.getAllDisplays().some(d => {
+    const a = d.workArea;
+    return s.x < a.x + a.width - 100 && s.x + s.width > a.x + 100 && s.y >= a.y - 50 && s.y < a.y + a.height - 100;
+  });
+  return vis ? { x: s.x, y: s.y, width: s.width, height: s.height } : { width: s.width, height: s.height };
+}
+let saveT = null;
+function saveWinState() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    if (!win || win.isDestroyed() || win.isMinimized()) return;
+    const max = win.isMaximized(), full = win.isFullScreen();
+    const b = (max || full) ? (conf().winState || win.getNormalBounds()) : win.getBounds();
+    cfg.save({ winState: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: max, fullscreen: full } });
+  }, 400);
+}
+
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 950, minWidth: 900, minHeight: 600,
+    ...savedBounds(), minWidth: 900, minHeight: 600,
     title: 'PV-Board', backgroundColor: '#1a2c4b', show: false,
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 14, y: 14 },
@@ -38,10 +59,18 @@ function createWindow() {
   });
   if (!IS_MAC) win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'shell.html'));
-  win.once('ready-to-show', () => win.show());
-  win.on('resize', layout);
+  win.once('ready-to-show', () => {
+    const s = conf().winState;
+    if (s?.fullscreen) win.setFullScreen(true); else if (s?.maximized) win.maximize();
+    win.show();
+  });
+  win.on('resize', () => { layout(); saveWinState(); });
+  win.on('move', saveWinState);
+  for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { layout(); saveWinState(); });
   win.on('close', e => {             // Fenster schließen = ausblenden (wie bei Mac-Programmen üblich); Beenden mit Cmd+Q
-    if (IS_MAC && !quitting) { e.preventDefault(); win.hide(); }
+    clearTimeout(saveT);
+    if (!win.isMinimized() && !win.isMaximized() && !win.isFullScreen()) { const b = win.getBounds(); cfg.save({ winState: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: false, fullscreen: false } }); }
+    if (IS_MAC && !quitting) { e.preventDefault(); if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); }
   });
 
   views.board = makeView('board');

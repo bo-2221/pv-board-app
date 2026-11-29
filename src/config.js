@@ -20,7 +20,8 @@ const DEFAULTS = {
   guacConnection: 'PDS',
   shutdownDelayMin: 5,
   minCover: { right: 92, width: 46, height: 32, visible: false },   // Sperrfläche über dem Minimieren-Knopf von pds
-  pveFingerprint: ''                  // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
+  pveFingerprint: '',                 // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
+  winState: null                      // Fenstergröße und -position beim letzten Schließen
 };
 const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken'];
 
