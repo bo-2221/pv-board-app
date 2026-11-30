@@ -5,18 +5,22 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>PV-Board</title>
 <style>
-  :root{--bar:#1a2c4b;--bar2:#33506f;--txt:#e8edf4;--mut:#9fb0c4;--sun:#efbd30;--sun2:#fab90f;--bg:#f4f6f9;--card:#fff;--line:#d9dfe7;--ink:#1a2c4b;--red:#c0392b;--green:#2e8b57}
+  :root{--tabbg:#24395e;--bar:#1a2c4b;--bar2:#33506f;--txt:#e8edf4;--mut:#9fb0c4;--sun:#efbd30;--sun2:#fab90f;--bg:#f4f6f9;--card:#fff;--line:#d9dfe7;--ink:#1a2c4b;--red:#c0392b;--green:#2e8b57}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden;user-select:none}
-  .bar{height:44px;background:var(--bar);display:flex;align-items:center;gap:6px;padding:0 10px;-webkit-app-region:drag;border-bottom:1px solid #0f1d33}
+  .bar{height:44px;background:#13223b;display:flex;align-items:center;gap:6px;padding:0 10px;-webkit-app-region:drag;border-bottom:2px solid var(--tabbg)}
   body.mac .bar{padding-left:84px}
   .bar button,.bar .tab{-webkit-app-region:no-drag}
-  .tabs{display:flex;gap:4px;align-items:center}
-  .tabs .sep{width:1px;height:18px;background:rgba(255,255,255,.22);flex:none}
-  .tab{position:relative;display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;cursor:pointer}
-  .tab:hover{background:rgba(255,255,255,.07);color:var(--txt)}
-  .tab.on{background:var(--bar2);color:#fff}
-  .tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--sun);border-radius:0}
+  .tabs{display:flex;gap:2px;align-items:flex-end;align-self:stretch}
+  .tabs .sep{width:1px;height:16px;background:rgba(255,255,255,.16);flex:none;align-self:center;margin-top:6px}
+  .tabs .sep.hide{visibility:hidden}
+  .tab{position:relative;display:flex;align-items:center;gap:7px;height:34px;padding:0 16px;border-radius:9px 9px 0 0;border:0;background:transparent;color:var(--mut);font:inherit;font-weight:500;cursor:pointer}
+  .tab:hover{background:rgba(255,255,255,.06);color:var(--txt)}
+  .tab.on{background:var(--tabbg);color:#fff}
+  .tab.on svg{color:var(--sun)}
+  .tab.on::before,.tab.on::after{content:"";position:absolute;bottom:0;width:9px;height:9px;background:transparent;pointer-events:none}
+  .tab.on::before{left:-9px;background:radial-gradient(circle at 0 0,transparent 8.5px,var(--tabbg) 9px)}
+  .tab.on::after{right:-9px;background:radial-gradient(circle at 100% 0,transparent 8.5px,var(--tabbg) 9px)}
   .tab svg{width:16px;height:16px;flex:none}
   .dot{width:7px;height:7px;border-radius:50%;background:#7b8a9b;flex:none}
   .dot.ok{background:#4cc38a}.dot.busy{background:var(--sun);animation:pulse 1.2s infinite}.dot.err{background:#e5534b}
@@ -27,13 +31,14 @@
   .ib svg{width:17px;height:17px}
   .status{color:var(--mut);font-size:12px;margin-right:6px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* VCOM-Unter-Tabs */
-  .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:#22385a;border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
+  .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:var(--tabbg);border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
   .sub.show{display:flex}
   .sub::-webkit-scrollbar{height:0}
   .st{position:relative;display:flex;align-items:center;gap:6px;height:26px;max-width:220px;padding:0 6px 0 12px;border-radius:7px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;flex:none}
   .st span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .st:hover{background:rgba(255,255,255,.07);color:var(--txt)}
-  .st.on{background:var(--bar2);color:#fff}
+  .st{border-radius:6px 6px 0 0;height:33px;align-self:flex-end;color:#c3cfde}
+  .st:hover{background:rgba(255,255,255,.06);color:#fff}
+  .st.on{background:transparent;color:#fff}
   .st.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;background:var(--sun)}
   .st .cx{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:inherit;opacity:.7}
   .st .cx:hover{background:rgba(255,255,255,.15);opacity:1}
@@ -44,7 +49,7 @@
   .st.drag{opacity:.4}
   .st.dropL{box-shadow:inset 2px 0 0 var(--sun)}
   .st.dropR{box-shadow:inset -2px 0 0 var(--sun)}
-  .ssep{width:1px;height:14px;background:rgba(255,255,255,.15);flex:none}
+  .ssep{width:1px;height:14px;background:rgba(255,255,255,.1);flex:none}
   /* Statusfläche für den pds-Tab */
   .panel{position:absolute;inset:44px 0 0 0;display:none;align-items:center;justify-content:center;background:#0e1828;color:var(--txt)}
   .panel.show{display:flex}
@@ -234,6 +239,7 @@ function render() {
   document.body.classList.toggle('mac', !!st.isMac);
   $('#tabPds').hidden = !st.pdsEnabled; $('#sepPds').hidden = !st.pdsEnabled;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));
+  document.querySelectorAll('.tabs .sep').forEach(s => { const a = s.previousElementSibling, b = s.nextElementSibling; s.classList.toggle('hide', !!(a?.classList.contains('on') || b?.classList.contains('on'))); });
   const ph = st.pds?.phase || 'off', dot = $('#pdsDot');
   dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login'].includes(ph) ? 'busy' : ph === 'off' ? '' : 'err');
   const busy = ['check', 'starting', 'waitrdp', 'login'].includes(ph);
