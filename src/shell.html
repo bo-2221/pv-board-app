@@ -29,9 +29,16 @@
   .ib{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer}
   .ib:hover{background:rgba(255,255,255,.08);color:#fff}
   .ib svg{width:17px;height:17px}
-  .ib.wide{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font:inherit;font-size:12.5px;font-weight:600;color:var(--sun);background:rgba(239,189,48,.12);margin-right:4px}
-  .ib.wide:hover{background:rgba(239,189,48,.22);color:var(--sun)}
-  .ib.wide svg{width:16px;height:16px}
+  /* „Dateien“ hängt direkt am aktiven pds-Reiter */
+  .tab.joined{border-top-right-radius:0}
+  .tab.joined::after{display:none}
+  .tabx{-webkit-app-region:no-drag;position:relative;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 11px;margin-left:-2px;border:0;border-radius:0 9px 0 0;background:var(--tabbg);color:var(--sun);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+  .tabx::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:1px;background:rgba(255,255,255,.16)}
+  .tabx::after{content:"";position:absolute;bottom:0;right:-9px;width:9px;height:9px;pointer-events:none;background:radial-gradient(circle at 100% 0,transparent 8.5px,var(--tabbg) 9px)}
+  .tabx:hover{color:#ffd35a}
+  .tabx:hover svg:first-child{transform:translateY(-1px)}
+  .tabx svg{width:15px;height:15px;flex:none;transition:transform .15s}
+  .tabx .chev{width:12px;height:12px;opacity:.7;margin-left:-1px}
   .status{color:var(--mut);font-size:12px;margin-right:6px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* VCOM-Unter-Tabs */
   .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:var(--tabbg);border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
@@ -97,11 +104,11 @@
     <button class="tab" data-tab="vcom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>VCOM</button>
     <span class="sep" id="sepPds" hidden></span>
     <button class="tab" data-tab="pds" id="tabPds" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>pds<span class="dot" id="pdsDot"></span></button>
+    <button class="tabx" id="bFiles" hidden title="Dateifenster in der VM – Dateien vom und zum Mac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Dateien<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
   <div class="sp"></div>
   <span class="status" id="status"></span>
   <button class="upd" id="bUpd" hidden></button>
-  <button class="ib wide" id="bFiles" hidden title="Explorer in der VM öffnen, Dateien vom und zum Mac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Dateien</span></button>
   <button class="ib" id="bBack" title="Zurück (Cmd+[)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
   <button class="ib" id="bReload" title="Neu laden (Cmd+R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
   <button class="ib" id="bExt" title="Aktuelle Seite im Browser öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></button>
@@ -128,6 +135,9 @@
     <div class="row"><label for="vcomUser">VCOM-Benutzer</label><input type="text" id="vcomUser" autocomplete="off"></div>
     <div class="row"><label for="vcomPassword">VCOM-Passwort<span class="tag" id="hasVcom"></span></label><input type="password" id="vcomPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div>
     <label class="chk"><input type="checkbox" id="vcomAutoLogin"> nach dem Ausfüllen automatisch anmelden</label>
+    <div class="row" style="align-items:start;margin-top:12px"><label>VCOM beim Start der App</label><div>
+      <label class="chk" style="margin:0 0 6px"><input type="radio" name="vcomRestore" value="last"> zuletzt offene Unter-Tabs wieder laden</label>
+      <label class="chk" style="margin:0"><input type="radio" name="vcomRestore" value="single"> mit einem neuen Tab (VCOM-Startseite) beginnen</label></div></div>
     <p class="h" style="margin:4px 0 0">Benutzer und Passwort werden bei der VCOM-Anmeldung eingetragen. Klappt die Anmeldung nicht, versucht es die App höchstens einmal pro Minute.</p>
   </div>
 
@@ -269,7 +279,8 @@ function render() {
   bu.disabled = !!u.busy;
   bu.textContent = u.busy ? `Update wird geladen … ${u.pct || 0} %` : u.err ? `Update ${u.version} – erneut versuchen` : `Update auf ${u.version}`;
   bu.title = u.err || 'Neue Version laden und PV-Board neu starten (die pds-VM bleibt an)';
-  $('#bFiles').hidden = !(st.pdsEnabled && st.active === 'pds' && ph === 'ready' && !setOpen);
+  const files = !!(st.pdsEnabled && st.active === 'pds' && ph === 'ready' && !setOpen);
+  $('#bFiles').hidden = !files; $('#tabPds').classList.toggle('joined', files);
   const showPanel = !setOpen && st.active === 'pds' && ph !== 'ready';
   $('#panel').classList.toggle('show', showPanel);
   if (showPanel) {
@@ -295,6 +306,7 @@ async function openSet() {
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward; $('#vcomAutoLogin').checked = !!c.vcomAutoLogin;
+  document.querySelectorAll('input[name=vcomRestore]').forEach(r => { r.checked = r.value === (c.vcomRestore || 'last'); });
   const n = c.notify || {}; $('#nEnabled').checked = !!n.enabled; $('#nNew').checked = !!n.newOutage; $('#nUrgent').checked = !!n.urgent; $('#nWork').checked = !!n.workdaysOnly; $('#nFrom').value = n.from || '07:00'; $('#nTo').value = n.to || '18:00'; $('#nBadge').checked = n.badge !== false;
   $('#nBadge').closest('.chk').style.display = c.isMac ? '' : 'none';
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
@@ -313,6 +325,7 @@ function collect() {
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
   o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked;
+  o.vcomRestore = (document.querySelector('input[name=vcomRestore]:checked') || {}).value || 'last';
   const tm = v => /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim().padStart(5, '0') : null;
   o.notify = { enabled: $('#nEnabled').checked, newOutage: $('#nNew').checked, urgent: $('#nUrgent').checked, workdaysOnly: $('#nWork').checked, from: tm($('#nFrom').value) || '07:00', to: tm($('#nTo').value) || '18:00', badge: $('#nBadge').checked }; o.pdsLinkForward = $('#pdsLinkForward').checked;
   o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim(); o.vcomPassword = $('#vcomPassword').value;

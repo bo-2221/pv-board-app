@@ -88,6 +88,11 @@ function createWindow() {
 
   views.board = makeView('board');
   views.board.webContents.loadURL(conf().boardUrl);
+  // VCOM-Unter-Tabs schon beim Start im Hintergrund laden (der aktive zuerst, die anderen nacheinander)
+  setTimeout(() => {
+    ensureVcom();
+    vcomTabs.filter(t => !t.view).forEach((t, i) => setTimeout(() => { if (vcomTabs.includes(t)) vcomLoadTab(t); }, 3000 * (i + 1)));
+  }, 4000);
   if (pdsOn()) pdsBoot();
   layout();
 }
@@ -121,7 +126,15 @@ function makeView(id, tab) {
     wc.on('did-navigate-in-page', () => vcomFill(wc));
     if (tab) {
       wc.on('page-title-updated', (_e, t) => { tab.title = vcomTitle(t); sendState(); saveVcomTabs(); });
-      const nav = () => { tab.url = wc.getURL(); saveVcomTabs(); };
+      const nav = () => {
+        const u = wc.getURL();
+        if (tab.want) {                                    // wiederhergestellter Tab: nach der Anmeldung zurück zur gespeicherten Seite
+          if (u === tab.want) tab.want = null;
+          else if (!/login|logon|signin|sso|auth/i.test(u) && /meteocontrol/i.test(u)) { const w = tab.want; tab.want = null; wc.loadURL(w); return; }
+          else return;
+        }
+        tab.url = u; saveVcomTabs();
+      };
       wc.on('did-navigate', nav); wc.on('did-navigate-in-page', nav);
     }
   }
@@ -192,11 +205,16 @@ function saveVcomTabs() {
   clearTimeout(saveVT);
   saveVT = setTimeout(() => cfg.save({ vcomTabs: vcomTabs.map(t => ({ url: t.url, title: t.title, board: !!t.board })), vcomActiveIdx: Math.max(0, vcomTabs.findIndex(t => t.id === vcomActive)) }), 500);
 }
-function vcomLoadTab(t) { if (!t.view) { t.view = makeView('vcom', t); t.view.webContents.loadURL(t.url || conf().vcomUrl); } }
+function vcomLoadTab(t) {
+  if (t.view) return;
+  const url = t.url || conf().vcomUrl;
+  if (t.restored && url !== conf().vcomUrl) t.want = url;      // nach einer nötigen Anmeldung wieder genau dorthin
+  t.view = makeView('vcom', t); t.view.webContents.loadURL(url);
+}
 function ensureVcom() {
   if (!vcomTabs.length) {
-    const saved = (conf().vcomTabs || []).filter(x => x && x.url);
-    for (const s of saved.slice(0, 12)) vcomTabs.push({ id: ++vcomSeq, view: null, url: s.url, title: s.title || 'VCOM', board: !!s.board });
+    const saved = conf().vcomRestore === 'single' ? [] : (conf().vcomTabs || []).filter(x => x && x.url);
+    for (const s of saved.slice(0, 12)) vcomTabs.push({ id: ++vcomSeq, view: null, url: s.url, title: s.title || 'VCOM', board: !!s.board, restored: true });
     if (!vcomTabs.length) vcomTabs.push({ id: ++vcomSeq, view: null, url: conf().vcomUrl, title: 'VCOM' });
     vcomActive = (vcomTabs[Math.min(+conf().vcomActiveIdx || 0, vcomTabs.length - 1)] || vcomTabs[0]).id;
   }
@@ -453,6 +471,7 @@ const HERR = {
   noablage: 'Die Board-Ablage B: ist nicht verbunden – in der Guacamole-Verbindung „PDS“ muss das Laufwerk „Board“ aktiv sein.',
   nofolder: 'Der Ordner wurde in der VM nicht gefunden.',
   badname: 'Der Dateiname passt nicht für die Board-Ablage.',
+  nofiles: 'Das Dateifenster fehlt in der VM – bitte C:\\PDS-Start\\pvb-dateien.ps1 anlegen.',
   unknown: 'Der pds-Helfer kennt diesen Befehl nicht – bitte pvb-helfer.ps1 aktualisieren.'
 };
 const NOHELP = 'Der pds-Helfer in der VM antwortet nicht (pds-start.vbs und pvb-helfer.ps1 eingerichtet? Firewall-Regel Port 8091?)';
@@ -483,14 +502,15 @@ function pdsFilesMenu(x, y) {
     views.pds?.webContents.focus();
   };
   Menu.buildFromTemplate([
-    { label: 'Explorer neben pds öffnen', enabled: false },
-    { label: 'Ablage vom Mac (B:)', click: go('explorer?f=ablage') },
+    { label: 'Dateifenster neben pds öffnen', enabled: false },
+    { label: 'Vom Mac (B:)', click: go('explorer?f=ablage') },
     { label: 'An den Mac senden (B:\\Download)', click: go('explorer?f=mac') },
     { type: 'separator' },
     { label: 'Dokumente der VM', click: go('explorer?f=dokumente') },
     { label: 'Downloads der VM', click: go('explorer?f=downloads') },
+    { label: 'Desktop der VM', click: go('explorer?f=desktop') },
     { type: 'separator' },
-    { label: 'Explorer-Fenster schließen', click: go('explorer-close') },
+    { label: 'Dateifenster schließen', click: go('explorer-close') },
     { label: 'pds auf volle Größe bringen', click: go('max') },
     { type: 'separator' },
     { label: 'Empfangene Dateien im Finder zeigen', click: () => { const d = fileDir(); try { fs.mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }
@@ -511,19 +531,53 @@ function injectDrop() {
     window.addEventListener('dragenter',function(e){if(files(e)){n++;show(1)}},true);
     window.addEventListener('dragleave',function(e){if(files(e)){n--;if(n<=0)show(0)}},true);
     window.addEventListener('dragend',function(){show(0)},true);
-    window.addEventListener('drop',function(e){show(0);try{var f=[].map.call(e.dataTransfer.files||[],function(x){return x.name});if(f.length)console.log('PVB-DROP:'+JSON.stringify(f))}catch(x){}},true);
+    window.addEventListener('drop',function(e){show(0);try{var f=[].map.call(e.dataTransfer.files||[],function(x){return {name:x.name,size:x.size}});if(f.length)console.log('PVB-DROP:'+JSON.stringify(f))}catch(x){}},true);
+    var css=document.createElement('style');css.textContent='#file-transfer-dialog,guac-file-transfer-manager,.transfer-manager{display:none!important}';document.documentElement.appendChild(css);
+    window.__pvbUp=function(d){
+      var t=document.getElementById('pvb-up');
+      if(!t){t=document.createElement('div');t.id='pvb-up';t.style.cssText='position:fixed;right:18px;bottom:18px;z-index:2147483646;width:340px;pointer-events:none;background:#2d323a;border:1px solid #414852;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45);color:#eef0f3;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:12px 14px 13px;transition:opacity .35s';document.documentElement.appendChild(t)}
+      clearTimeout(window.__pvbUpT);t.style.opacity='1';
+      var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+      var all=d.items.every(function(i){return i.done}),lost=d.items.some(function(i){return i.lost});
+      var ic=all&&!lost?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>';
+      var h='<div style="display:flex;align-items:center;gap:9px;margin-bottom:9px"><span style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:'+(all&&!lost?'rgba(76,195,138,.16)':'rgba(250,185,15,.14)')+'"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="'+(all&&!lost?'#4cc38a':'#fab90f')+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+ic+'</svg></span><b style="font-size:13.5px">'+(all?(lost?'Nicht alles ist angekommen':'In der Board-Ablage'):'Wird in die Board-Ablage geladen')+'</b></div>';
+      d.items.forEach(function(i){var p=i.done&&!i.lost?100:Math.min(99,Math.round(i.pct||0));
+        h+='<div style="margin:0 0 8px"><div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">'+esc(i.name)+'</span><span style="color:'+(i.lost?'#f08a80':i.done?'#4cc38a':'#aeb6c0')+';flex:none">'+(i.lost?'fehlt':i.done?'fertig':p+' %')+'</span></div><div style="height:4px;border-radius:3px;background:#414852;margin-top:5px;overflow:hidden"><div style="height:100%;width:'+p+'%;border-radius:3px;background:'+(i.lost?'#f08a80':i.done?'#4cc38a':'#fab90f')+';transition:width .4s"></div></div></div>'});
+      if(all&&!lost)h+='<div style="color:#aeb6c0;font-size:12px;margin-top:2px">Liegt in B:\\\\ und ist im Dateifenster markiert</div>';
+      t.innerHTML=h;
+      if(all)window.__pvbUpT=setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove()},400)},5000);
+    };
     window.addEventListener('dragover',function(e){if(files(e)&&!e.defaultPrevented)e.preventDefault()},false);
     window.addEventListener('drop',function(e){if(!e.defaultPrevented)e.preventDefault()},false);
   })()`).catch(() => {});
 }
 
-async function pdsDropped(names) {
-  names = (Array.isArray(names) ? names : []).map(String).filter(Boolean);
-  if (!names.length) return;
-  pdsNote(names.length === 1 ? `„${names[0]}“ wird in die Board-Ablage geladen …` : `${names.length} Dateien werden in die Board-Ablage geladen …`, 15000);
-  const r = await helperReq('select?name=' + encodeURIComponent(names[0]));
-  if (!r) pdsNote(NOHELP, 10000);
-  else if (r.error) pdsNote(HERR[r.error] || r.error, 9000);
+// Dateien vom Mac: Helfer wartet, bis sie in B:\ liegen; Fortschritt als eigene Karte unten rechts im pds-Tab
+let upRun = 0;
+async function pdsDropped(list) {
+  const files = (Array.isArray(list) ? list : []).map(x => typeof x === 'string' ? { name: x, size: 0 } : { name: String(x?.name || ''), size: +x?.size || 0 }).filter(x => x.name);
+  if (!files.length) return;
+  for (const f of files) {
+    const r = await helperReq('select?name=' + encodeURIComponent(f.name) + '&size=' + f.size);
+    if (!r) return pdsNote(NOHELP, 10000);
+    if (r.error) return pdsNote(HERR[r.error] || r.error, 9000);
+  }
+  const run = ++upRun, t0 = Date.now();
+  const show = items => views.pds?.webContents.executeJavaScript(`window.__pvbUp&&window.__pvbUp(${JSON.stringify({ items })})`).catch(() => {});
+  show(files.map(f => ({ name: f.name, pct: 0 })));
+  while (run === upRun && Date.now() - t0 < 30 * 60000) {
+    await sleep(700);
+    const r = await helperReq('pending', 2500);
+    if (!r || run !== upRun) continue;
+    const got = Array.isArray(r.items) ? r.items : (r.items ? [r.items] : []);
+    const items = files.map(f => {
+      const g = got.find(x => x.name === f.name);
+      if (!g) return { name: f.name, done: true, lost: false };          // schon aus der Liste des Helfers gefallen = längst fertig
+      return { name: f.name, done: !!g.done, lost: !!g.lost, pct: f.size ? (+g.size || 0) * 100 / f.size : 0 };
+    });
+    show(items);
+    if (items.every(i => i.done)) return;
+  }
 }
 
 // Dateien, die in pds bzw. im Explorer nach B:\Download gelegt werden, schickt Guacamole als Download – hier ohne Nachfrage speichern
@@ -768,7 +822,9 @@ ipcMain.handle('test-helper', async () => {
   const r = await helperReq('status');
   if (!r || !r.helper) return { ok: false, msg: NOHELP };
   cfg.save({ pdsHelperSeen: true });
-  return { ok: true, msg: 'Helfer antwortet (Version ' + (r.version || '?') + ') – pds ist ' + (r.pds ? (r.ready ? 'offen und auf voller Größe' : 'offen') : 'nicht geöffnet') + (r.ablage ? ', Board-Ablage B: verbunden' : ', Board-Ablage B: fehlt') };
+  const wins = (Array.isArray(r.windows) ? r.windows : r.windows ? [r.windows] : []).map(w => `„${w.title}“ ${w.w}×${w.h}${w.max ? ' maximiert' : ''}${w.main ? ' (Hauptfenster)' : ''}`).join(', ');
+  const old = (r.version || '1.0') < '1.1';
+  return { ok: !old && r.files !== false, msg: 'Helfer antwortet (Version ' + (r.version || '?') + (old ? ' – bitte pvb-helfer.ps1 aktualisieren und abmelden' : '') + ') · pds ' + (r.pds ? (r.ready ? 'offen und fertig' : 'offen') : 'nicht geöffnet') + (r.ablage ? ' · Board-Ablage B: verbunden' : ' · Board-Ablage B: fehlt') + (r.files === false ? ' · Dateifenster pvb-dateien.ps1 fehlt' : '') + (wins ? ' · Fenster: ' + wins : '') };
 });
 ipcMain.handle('test-guac', async () => { try { await pve.guacClientUrl(); return { ok: true, msg: 'Anmeldung klappt, Verbindung „' + conf().guacConnection + '“ gefunden' }; } catch (e) { return { ok: false, msg: e.message }; } });
 

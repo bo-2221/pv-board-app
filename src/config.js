@@ -30,6 +30,7 @@ const DEFAULTS = {
   minCover: { right: 92, width: 46, height: 32, visible: false },   // Sperrfläche über dem Minimieren-Knopf von pds
   pveFingerprint: '',                 // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
   winState: null,                     // Fenstergröße und -position beim letzten Schließen
+  vcomRestore: 'last',                // VCOM beim Start: 'last' = zuletzt offene Unter-Tabs wieder laden, 'single' = mit einem Tab beginnen
   vcomTabs: [],                       // offene VCOM-Unter-Tabs [{ url, title }]
   vcomActiveIdx: 0,
   notify: { enabled: true, workdaysOnly: true, from: '07:00', to: '18:00', newOutage: true, urgent: true, badge: true }
