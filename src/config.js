@@ -1,7 +1,11 @@
-// Einstellungen der App: normale Werte als JSON, Passwörter verschlüsselt (Mac: Schlüsselbund, Windows: DPAPI)
+// Einstellungen der App: normale Werte als JSON, Passwörter verschlüsselt
+// Mac: im Schlüsselbund über das Apple-Werkzeug /usr/bin/security (keine Nachfrage nach jedem Update, weil die App ad-hoc signiert ist)
+// Windows: safeStorage (DPAPI)
 const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 
 const IS_MAC = process.platform === 'darwin';
 
@@ -58,7 +62,48 @@ function save(patch) {
 // Passwörter: verschlüsselt in eigener Datei
 const secFile = () => path.join(app.getPath('userData'), 'geheim.json');
 function readSecrets() { try { return JSON.parse(fs.readFileSync(secFile(), 'utf8')); } catch (e) { return {}; } }
+
+/* Mac: Schlüsselbund-Einträge „PV-Board“ / <Name>, Zugriff für /usr/bin/security freigegeben */
+const SEC = '/usr/bin/security', SVC = 'PV-Board';
+const kcCache = new Map();
+function kcGet(k) {
+  if (kcCache.has(k)) return kcCache.get(k);
+  let v = '';
+  try { v = execFileSync(SEC, ['find-generic-password', '-s', SVC, '-a', k, '-w'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().replace(/\n$/, ''); } catch (e) { v = ''; }
+  kcCache.set(k, v);
+  return v;
+}
+function kcSet(k, v) {
+  execFileSync(SEC, ['add-generic-password', '-U', '-s', SVC, '-a', k, '-l', 'PV-Board ' + k, '-T', SEC, '-w', v], { stdio: 'ignore' });
+  kcCache.set(k, v);
+}
+
+// Einmalig: alte, mit safeStorage verschlüsselte Passwörter in die neuen Schlüsselbund-Einträge übernehmen
+function migrateMac() {
+  if (!IS_MAC || !fs.existsSync(secFile())) return;
+  const old = readSecrets();
+  let key = null;
+  try {
+    const pw = execFileSync(SEC, ['find-generic-password', '-s', app.getName() + ' Safe Storage', '-w'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().replace(/\n$/, '');
+    key = crypto.pbkdf2Sync(pw, 'saltysalt', 1003, 16, 'sha1');
+  } catch (e) { key = null; }
+  let ok = 0;
+  for (const [k, b64] of Object.entries(old)) {
+    try {
+      const buf = Buffer.from(b64, 'base64');
+      if (!key || buf.subarray(0, 3).toString() !== 'v10') continue;
+      const d = crypto.createDecipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '));
+      const v = Buffer.concat([d.update(buf.subarray(3)), d.final()]).toString('utf8');
+      if (v && !kcGet(k)) kcSet(k, v);
+      ok++;
+    } catch (e) {}
+  }
+  try { fs.renameSync(secFile(), secFile().replace(/\.json$/, '.alt.json')); } catch (e) {}
+  return ok;
+}
+
 function setSecret(k, v) {
+  if (IS_MAC) return kcSet(k, v);
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Verschlüsselung auf diesem Rechner nicht verfügbar');
   const s = readSecrets();
   s[k] = safeStorage.encryptString(v).toString('base64');
@@ -66,11 +111,12 @@ function setSecret(k, v) {
   fs.writeFileSync(secFile(), JSON.stringify(s), { mode: 0o600 });
 }
 function getSecret(k) {
+  if (IS_MAC) return kcGet(k);
   const s = readSecrets();
   if (!s[k]) return '';
   try { return safeStorage.decryptString(Buffer.from(s[k], 'base64')); } catch (e) { return ''; }
 }
-function hasSecret(k) { return !!readSecrets()[k]; }
+function hasSecret(k) { return IS_MAC ? !!kcGet(k) : !!readSecrets()[k]; }
 
 // für die Einstellungsseite: alles außer Passwörtern, dazu nur „ist gesetzt“
 function publicView() {
@@ -78,4 +124,4 @@ function publicView() {
   return { ...c, isMac: IS_MAC, version: app.getVersion(), has: Object.fromEntries(SECRET_KEYS.map(k => [k, hasSecret(k)])) };
 }
 
-module.exports = { load, save, getSecret, publicView, IS_MAC };
+module.exports = { load, save, getSecret, publicView, migrateMac, IS_MAC };

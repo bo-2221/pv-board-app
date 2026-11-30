@@ -14,6 +14,10 @@ app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').repl
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
+// Mac: Cookies nicht mit dem Schlüsselbund verschlüsseln – sonst fragt macOS nach jedem Update nach dem Schlüsselbund-Passwort
+// (die App ist nur ad-hoc signiert, macOS erkennt jede neue Version als fremd). Passwörter liegen separat im Schlüsselbund (config.js).
+if (IS_MAC) app.commandLine.appendSwitch('use-mock-keychain');
+
 let win = null;
 const views = {};            // board, vcom, pds
 let active = 'board';
@@ -66,6 +70,7 @@ function createWindow() {
     setTimeout(repaint, 60); setTimeout(repaint, 600);   // Ansichten, die im noch unsichtbaren Fenster geladen wurden, neu zeichnen
   });
   win.on('show', () => setTimeout(repaint, 60));
+  win.on('focus', () => setTimeout(repaint, 30));
   win.on('resize', () => { layout(); saveWinState(); });
   win.on('move', saveWinState);
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { layout(); saveWinState(); });
@@ -461,6 +466,7 @@ ipcMain.handle('test-guac', async () => { try { await pve.guacClientUrl(); retur
 
 /* ---------------- App-Ablauf ---------------- */
 app.whenReady().then(() => {
+  try { cfg.migrateMac(); } catch (e) {}
   installBoardProtocol();
   buildMenu();
   createWindow();
