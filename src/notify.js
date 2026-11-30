@@ -41,7 +41,7 @@ function remove(id) { cards = cards.filter(c => c.id !== id); push(); }
 function show(c) {
   ensureWin();
   cards = cards.filter(x => x.key !== c.key);                       // gleiche Anlage: ältere Karte ersetzen
-  const card = { ...c, id: ++seq, at: Date.now(), ttl: c.level === 'dringend' ? 120000 : 45000 };
+  const card = { ...c, id: ++seq, at: Date.now(), ttl: c.ttl || (c.level === 'dringend' ? 120000 : 45000) };
   cards.push(card);
   push();
 }

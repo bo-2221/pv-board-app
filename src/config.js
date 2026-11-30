@@ -25,6 +25,8 @@ const DEFAULTS = {
   guacUser: 'guacadmin',
   guacConnection: 'PDS',
   shutdownDelayMin: 5,
+  pdsFileDir: '',                     // Dateien aus pds (B:\\Download) hier speichern – leer = Downloads
+  pdsHelperSeen: false,               // pds-Helfer in der VM hat schon einmal geantwortet
   minCover: { right: 92, width: 46, height: 32, visible: false },   // Sperrfläche über dem Minimieren-Knopf von pds
   pveFingerprint: '',                 // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
   winState: null,                     // Fenstergröße und -position beim letzten Schließen

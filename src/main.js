@@ -1,6 +1,7 @@
 // PV-Board – Desktop-App mit Tabs: Board · VCOM · pds
 const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor, screen } = require('electron');
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
 const pve = require('./pve');
@@ -127,7 +128,13 @@ function makeView(id, tab) {
   if (id === 'pds') {
     wc.on('did-finish-load', injectWait);
     wc.on('did-finish-load', injectCover);
+    wc.on('did-finish-load', injectDrop);
     wc.on('did-navigate-in-page', injectCover);
+    wc.on('did-navigate-in-page', injectDrop);
+    wc.on('console-message', (e, ...a) => {           // Nachricht aus injectDrop: Dateien vom Mac wurden auf den pds-Tab gezogen
+      const msg = typeof e?.message === 'string' ? e.message : String(a[1] || '');
+      if (msg.startsWith('PVB-DROP:')) { try { pdsDropped(JSON.parse(msg.slice(9))); } catch (x) {} }
+    });
   }
   return v;
 }
@@ -171,7 +178,7 @@ function sendState() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
-    pds: { phase: pds.phase, msg: pds.msg, secs: pds.secs },
+    pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err }
   });
@@ -262,6 +269,7 @@ const allowChild = from => ({ action: 'allow', overrideBrowserWindowOptions: { a
 
 function navGuard(from, e, url) {
   let u; try { u = new URL(url); } catch (x) { return; }
+  if (from === 'pds' && u.protocol === 'file:') { e.preventDefault(); return; }   // daneben fallen gelassene Datei: nicht als Seite öffnen
   if (u.protocol === 'pvb-pds:' || u.protocol === 'mailto:' || u.protocol === 'tel:' || u.protocol === 'ms-outlook:') { e.preventDefault(); routeUrl(url, from); return; }
   if (from === 'board' && isVcom(u)) { e.preventDefault(); openInVcom(u.href); }
 }
@@ -342,7 +350,7 @@ async function pdsBoot() {
     if (!ok) return setPds('error', 'Die VM ist gestartet, aber Windows meldet sich nicht (Remote Desktop nicht erreichbar).');
     setPds('login', 'pds wird verbunden …');
     const url = await pve.guacClientUrl();
-    if (!views.pds) views.pds = makeView('pds');
+    if (!views.pds) { views.pds = makeView('pds'); installPdsDownloads(); }
     await views.pds.webContents.loadURL(url);
     setPds('ready');
   } catch (e) {
@@ -386,17 +394,21 @@ function vcomFill(wc) {
   })(${JSON.stringify(user)},${JSON.stringify(pw)},${auto})`).catch(() => {});
 }
 
-// Im pds-Tab „pds wird gestartet …“ zeigen, bis das erste pds-Fenster (Anmeldung) im Bild ist
+// Im pds-Tab „pds wird gestartet …“ zeigen, bis pds offen und maximiert ist.
+// Mit Helfer in der VM fragt die App ihn (waitPdsWindow); ohne Helfer reicht als Notlösung „etwas ist im Bild“.
 function injectWait() {
   const wc = views.pds?.webContents; if (!wc || !/#\/client\//.test(wc.getURL())) return;
+  const helper = !!conf().pdsHelperSeen;
   wc.executeJavaScript(`(function(){
     if(document.getElementById('pvb-wait'))return;
+    window.__pvbHelper=${helper};
     var o=document.createElement('div');o.id='pvb-wait';
     o.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#0e1828;color:#e8edf4;display:flex;align-items:center;justify-content:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif';
-    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">pds wird gestartet</div><div style="color:#9fb0c4">Das Anmeldefenster erscheint gleich …</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
+    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">pds wird gestartet</div><div id="pvb-wait-t" style="color:#9fb0c4">pds öffnet sich und wird auf volle Größe gebracht …</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
     document.documentElement.appendChild(o);
     var t0=Date.now(),probe=document.createElement('canvas');probe.width=64;probe.height=40;var pc=probe.getContext('2d',{willReadFrequently:true});
     var done=function(){clearInterval(iv);o.remove()};
+    window.__pvbWaitDone=done;window.__pvbWaitText=function(t){var x=document.getElementById('pvb-wait-t');if(x)x.textContent=t};
     var iv=setInterval(function(){
       if(Date.now()-t0>180000)return done();
       var ns=[].slice.call(document.querySelectorAll('.notification')).filter(function(n){return n.offsetParent!==null});
@@ -407,9 +419,10 @@ function injectWait() {
       cs.forEach(function(c){try{pc.drawImage(c,0,0,c.width*64/W,c.height*40/H)}catch(e){}});
       var d;try{d=pc.getImageData(0,0,64,40).data}catch(e){return done()}
       var hit=0;for(var i=0;i<d.length;i+=4){if(d[i+3]>0&&(d[i]>24||d[i+1]>24||d[i+2]>24))hit++}
-      if(hit>40)setTimeout(done,600);   // ein Fenster ist sichtbar
+      if(hit>40&&!window.__pvbHelper)setTimeout(done,600);   // ohne Helfer: ein Fenster ist sichtbar
     },1000);
   })()`).catch(() => {});
+  waitPdsWindow();
 }
 
 // Sperrfläche über dem Minimieren-Knopf von pds (minimiert ließe es sich nicht zurückholen)
@@ -418,6 +431,130 @@ function injectCover() {
   const m = conf().minCover;
   const css = `position:fixed;top:0;right:${+m.right || 0}px;width:${+m.width || 0}px;height:${+m.height || 0}px;z-index:2147483647;cursor:not-allowed;background:${m.visible ? 'rgba(220,40,40,.45)' : 'transparent'}`;
   wc.executeJavaScript(`(function(){var d=document.getElementById('pvb-mincover');if(!d){d=document.createElement('div');d.id='pvb-mincover';d.title='Minimieren ist im pds-Tab abgeschaltet – einfach zum Board-Tab wechseln';['mousedown','mouseup','click','dblclick','pointerdown','pointerup'].forEach(function(t){d.addEventListener(t,function(e){e.stopPropagation();e.preventDefault()},true)});document.documentElement.appendChild(d)}d.style.cssText=${JSON.stringify(css)};})()`).catch(() => {});
+}
+
+/* ---------------- pds-Helfer in der VM (Port 8091): pds maximieren, Explorer öffnen ---------------- */
+const HELPER_PORT = 8091;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function helperReq(p, timeout = 3000) {
+  return new Promise(res => {
+    const req = http.get(`http://${conf().vmIp}:${HELPER_PORT}/${p}`, { timeout }, r => {
+      let b = ''; r.setEncoding('utf8');
+      r.on('data', c => { if (b.length < 65536) b += c; });
+      r.on('end', () => { try { res(JSON.parse(b)); } catch (e) { res(r.statusCode === 200 ? {} : null); } });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => res(null));
+  });
+}
+let tmpT = null;
+function pdsNote(t, ms = 6000) { pds.tmp = t; sendState(); clearTimeout(tmpT); tmpT = setTimeout(() => { pds.tmp = ''; sendState(); }, ms); }
+const HERR = {
+  noablage: 'Die Board-Ablage B: ist nicht verbunden – in der Guacamole-Verbindung „PDS“ muss das Laufwerk „Board“ aktiv sein.',
+  nofolder: 'Der Ordner wurde in der VM nicht gefunden.',
+  badname: 'Der Dateiname passt nicht für die Board-Ablage.',
+  unknown: 'Der pds-Helfer kennt diesen Befehl nicht – bitte pvb-helfer.ps1 aktualisieren.'
+};
+const NOHELP = 'Der pds-Helfer in der VM antwortet nicht (pds-start.vbs und pvb-helfer.ps1 eingerichtet? Firewall-Regel Port 8091?)';
+
+// Ladefenster erst entfernen, wenn der Helfer meldet: pds-Fenster ist da und maximiert
+let waitRun = 0;
+async function waitPdsWindow() {
+  const run = ++waitRun, t0 = Date.now();
+  while (run === waitRun && Date.now() - t0 < 180000) {
+    const wc = views.pds?.webContents; if (!wc || wc.isDestroyed()) return;
+    const st = await helperReq('status', 2500);
+    if (run !== waitRun || wc.isDestroyed()) return;
+    if (st && st.helper) {
+      if (!conf().pdsHelperSeen) cfg.save({ pdsHelperSeen: true });
+      if (st.ready) { await sleep(400); wc.executeJavaScript('window.__pvbWaitDone&&window.__pvbWaitDone()').catch(() => {}); return; }
+      wc.executeJavaScript(`window.__pvbHelper=true;window.__pvbWaitText&&window.__pvbWaitText(${JSON.stringify(st.pds ? 'pds wird auf volle Größe gebracht …' : 'pds öffnet sich …')})`).catch(() => {});
+    }
+    await sleep(1000);
+  }
+}
+
+// Menü „Dateien“ im pds-Tab
+function pdsFilesMenu(x, y) {
+  const go = p => async () => {
+    const r = await helperReq(p, 8000);
+    if (!r) pdsNote(NOHELP, 10000);
+    else if (r.error) pdsNote(HERR[r.error] || r.error, 9000);
+    views.pds?.webContents.focus();
+  };
+  Menu.buildFromTemplate([
+    { label: 'Explorer neben pds öffnen', enabled: false },
+    { label: 'Ablage vom Mac (B:)', click: go('explorer?f=ablage') },
+    { label: 'An den Mac senden (B:\\Download)', click: go('explorer?f=mac') },
+    { type: 'separator' },
+    { label: 'Dokumente der VM', click: go('explorer?f=dokumente') },
+    { label: 'Downloads der VM', click: go('explorer?f=downloads') },
+    { type: 'separator' },
+    { label: 'Explorer-Fenster schließen', click: go('explorer-close') },
+    { label: 'pds auf volle Größe bringen', click: go('max') },
+    { type: 'separator' },
+    { label: 'Empfangene Dateien im Finder zeigen', click: () => { const d = fileDir(); try { fs.mkdirSync(d, { recursive: true }); } catch (e) {} shell.openPath(d); } }
+  ]).popup({ window: win, x: Math.round(x), y: Math.round(y) });
+}
+
+// Ablagefläche im pds-Tab, wenn eine Datei vom Mac darübergezogen wird. Das Hochladen nach B:\ macht Guacamole selbst.
+function injectDrop() {
+  const wc = views.pds?.webContents; if (!wc) return;
+  wc.executeJavaScript(`(function(){
+    if(window.__pvbDrop)return;window.__pvbDrop=1;
+    var o=document.createElement('div');o.id='pvb-drop';
+    o.style.cssText='position:fixed;inset:0;z-index:2147483645;pointer-events:none;display:none;align-items:center;justify-content:center;background:rgba(19,34,59,.84);color:#e8edf4;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif';
+    o.innerHTML='<div style="border:2px dashed #efbd30;border-radius:14px;padding:30px 44px;text-align:center"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#efbd30" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><div style="font-size:17px;font-weight:600;margin:10px 0 4px">In die Board-Ablage legen</div><div style="color:#9fb0c4">Landet in B:\\\\ – der Explorer öffnet sich dort mit der Datei markiert</div></div>';
+    document.documentElement.appendChild(o);
+    var n=0,files=function(e){return e.dataTransfer&&[].indexOf.call(e.dataTransfer.types||[],'Files')>=0};
+    var show=function(v){if(!v)n=0;o.style.display=v?'flex':'none'};
+    window.addEventListener('dragenter',function(e){if(files(e)){n++;show(1)}},true);
+    window.addEventListener('dragleave',function(e){if(files(e)){n--;if(n<=0)show(0)}},true);
+    window.addEventListener('dragend',function(){show(0)},true);
+    window.addEventListener('drop',function(e){show(0);try{var f=[].map.call(e.dataTransfer.files||[],function(x){return x.name});if(f.length)console.log('PVB-DROP:'+JSON.stringify(f))}catch(x){}},true);
+    window.addEventListener('dragover',function(e){if(files(e)&&!e.defaultPrevented)e.preventDefault()},false);
+    window.addEventListener('drop',function(e){if(!e.defaultPrevented)e.preventDefault()},false);
+  })()`).catch(() => {});
+}
+
+async function pdsDropped(names) {
+  names = (Array.isArray(names) ? names : []).map(String).filter(Boolean);
+  if (!names.length) return;
+  pdsNote(names.length === 1 ? `„${names[0]}“ wird in die Board-Ablage geladen …` : `${names.length} Dateien werden in die Board-Ablage geladen …`, 15000);
+  const r = await helperReq('select?name=' + encodeURIComponent(names[0]));
+  if (!r) pdsNote(NOHELP, 10000);
+  else if (r.error) pdsNote(HERR[r.error] || r.error, 9000);
+}
+
+// Dateien, die in pds bzw. im Explorer nach B:\Download gelegt werden, schickt Guacamole als Download – hier ohne Nachfrage speichern
+function fileDir() {
+  const d = String(conf().pdsFileDir || '').trim();
+  return d ? d.replace(/^~(?=$|\/)/, app.getPath('home')) : app.getPath('downloads');
+}
+function freeName(dir, name) {
+  name = String(name || 'datei').replace(/[\/\\:*?"<>|\u0000-\u001f]/g, '_').slice(0, 180) || 'datei';
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  let p = path.join(dir, name), i = 1;
+  while (fs.existsSync(p)) p = path.join(dir, `${base} (${++i})${ext}`);
+  return p;
+}
+let dlInstalled = false;
+function installPdsDownloads() {
+  if (dlInstalled) return; dlInstalled = true;
+  session.fromPartition('persist:pds').on('will-download', (_e, item) => {
+    const dir = fileDir();
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+    const p = freeName(dir, item.getFilename());
+    item.setSavePath(p);
+    item.once('done', (_e2, state) => {
+      if (state !== 'completed') return pdsNote('Datei aus pds konnte nicht gespeichert werden: ' + path.basename(p), 10000);
+      notify.show({
+        key: 'file:' + p, level: 'info', head: 'Datei aus pds', title: path.basename(p),
+        sub: 'Gespeichert in ' + dir.replace(app.getPath('home'), '~'), ttl: 25000,
+        btns: [{ a: 'finder', t: 'Im Finder zeigen', pri: true }, { a: 'openfile', t: 'Öffnen' }, { a: 'later', t: 'OK' }]
+      });
+    });
+  });
 }
 
 /* ---------------- Beenden: VM nach Wartezeit herunterfahren ---------------- */
@@ -514,6 +651,11 @@ function applyBadge() {
 }
 function notifyAction(a) {
   if (!win) return;
+  if (String(a.key || '').startsWith('file:')) {            // Datei aus pds
+    const p = a.key.slice(5);
+    if (a.act === 'openfile') shell.openPath(p); else shell.showItemInFolder(p);
+    return;
+  }
   if (countdown) cancelCountdown();
   win.show(); win.focus();
   showTab('board');
@@ -621,6 +763,13 @@ ipcMain.handle('settings-save', (_e, s) => {
   return cfg.publicView();
 });
 ipcMain.handle('test-pve', async () => { try { const st = await pve.vmStatus(); return { ok: true, msg: 'Verbindung klappt – VM ' + conf().pveVmid + ' ist ' + ({ running: 'eingeschaltet', stopped: 'ausgeschaltet', paused: 'pausiert' }[st] || st) }; } catch (e) { return { ok: false, msg: e.message }; } });
+ipcMain.on('pds-files', (_e, x, y) => pdsFilesMenu(+x || 0, +y || 0));
+ipcMain.handle('test-helper', async () => {
+  const r = await helperReq('status');
+  if (!r || !r.helper) return { ok: false, msg: NOHELP };
+  cfg.save({ pdsHelperSeen: true });
+  return { ok: true, msg: 'Helfer antwortet (Version ' + (r.version || '?') + ') – pds ist ' + (r.pds ? (r.ready ? 'offen und auf voller Größe' : 'offen') : 'nicht geöffnet') + (r.ablage ? ', Board-Ablage B: verbunden' : ', Board-Ablage B: fehlt') };
+});
 ipcMain.handle('test-guac', async () => { try { await pve.guacClientUrl(); return { ok: true, msg: 'Anmeldung klappt, Verbindung „' + conf().guacConnection + '“ gefunden' }; } catch (e) { return { ok: false, msg: e.message }; } });
 
 /* ---------------- App-Ablauf ---------------- */

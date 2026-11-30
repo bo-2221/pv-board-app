@@ -43,7 +43,7 @@ function render(d) {
       <div class="hd">${SUN}<span>PV-Board · <span class="lv ${c.level === 'dringend' ? 'r' : ''}">${esc(c.head)}</span></span><span class="tm" data-t="${c.at}">${ago(c.at)}</span></div>
       <div class="tt">${esc(c.title)}</div>
       ${c.sub ? `<div class="sb">${esc(c.sub)}</div>` : ''}
-      <div class="bt"><button class="pri" data-a="qv">Schnellansicht</button><button class="sec" data-a="vcom">In VCOM öffnen</button><button class="lat" data-a="later">Später</button></div>
+      <div class="bt">${c.btns ? c.btns.map(b => `<button class="${b.pri ? 'pri' : b.a === 'later' ? 'lat' : 'sec'}" data-a="${esc(b.a)}">${esc(b.t)}</button>`).join('') : '<button class="pri" data-a="qv">Schnellansicht</button><button class="sec" data-a="vcom">In VCOM öffnen</button><button class="lat" data-a="later">Später</button>'}</div>
     </div>`).join('');
   size();
 }

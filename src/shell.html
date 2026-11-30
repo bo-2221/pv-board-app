@@ -29,6 +29,9 @@
   .ib{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer}
   .ib:hover{background:rgba(255,255,255,.08);color:#fff}
   .ib svg{width:17px;height:17px}
+  .ib.wide{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font:inherit;font-size:12.5px;font-weight:600;color:var(--sun);background:rgba(239,189,48,.12);margin-right:4px}
+  .ib.wide:hover{background:rgba(239,189,48,.22);color:var(--sun)}
+  .ib.wide svg{width:16px;height:16px}
   .status{color:var(--mut);font-size:12px;margin-right:6px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* VCOM-Unter-Tabs */
   .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:var(--tabbg);border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
@@ -98,6 +101,7 @@
   <div class="sp"></div>
   <span class="status" id="status"></span>
   <button class="upd" id="bUpd" hidden></button>
+  <button class="ib wide" id="bFiles" hidden title="Explorer in der VM öffnen, Dateien vom und zum Mac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Dateien</span></button>
   <button class="ib" id="bBack" title="Zurück (Cmd+[)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
   <button class="ib" id="bReload" title="Neu laden (Cmd+R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
   <button class="ib" id="bExt" title="Aktuelle Seite im Browser öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></button>
@@ -139,7 +143,9 @@
     <div class="row"><label for="vmIp">IP der pds-VM</label><input type="text" id="vmIp"></div>
     <div class="row"><label for="shutdownDelayMin">Herunterfahren nach (Minuten)</label><input type="number" id="shutdownDelayMin" min="0" max="120"></div>
     <label class="chk"><input type="checkbox" id="pdsLinkForward"> pds-Links aus dem Board an pds in der VM weitergeben</label>
-    <div class="inl"><button class="btn" id="tPve">Proxmox testen</button><button class="btn" id="forgetCert" title="Nur nötig, wenn Proxmox neu eingerichtet wurde">Zertifikat neu lernen</button></div>
+    <div class="row"><label for="pdsFileDir">Dateien aus pds speichern in</label><input type="text" id="pdsFileDir" placeholder="Downloads (Standard)"></div>
+    <p class="h" style="margin:-2px 0 10px">Was du in der VM nach B:\Download legst (Menü „Dateien“ → „An den Mac senden“), landet automatisch in diesem Ordner.</p>
+    <div class="inl"><button class="btn" id="tPve">Proxmox testen</button><button class="btn" id="tHelper">pds-Helfer testen</button><button class="btn" id="forgetCert" title="Nur nötig, wenn Proxmox neu eingerichtet wurde">Zertifikat neu lernen</button></div>
     <div class="msg" id="mPve"></div>
   </div>
 
@@ -193,6 +199,7 @@ $('#bBack').onclick = () => pvb.action('back');
 $('#bReload').onclick = () => pvb.action('reload');
 $('#bExt').onclick = () => pvb.action('external');
 $('#bSet').onclick = () => setOpen ? closeSet() : openSet();
+$('#bFiles').onclick = () => { const r = $('#bFiles').getBoundingClientRect(); pvb.pdsFiles(r.left, r.bottom + 4); };
 $('#bUpd').onclick = () => pvb.updateInstall();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 $('#sub').addEventListener('click', e => {
@@ -262,6 +269,7 @@ function render() {
   bu.disabled = !!u.busy;
   bu.textContent = u.busy ? `Update wird geladen … ${u.pct || 0} %` : u.err ? `Update ${u.version} – erneut versuchen` : `Update auf ${u.version}`;
   bu.title = u.err || 'Neue Version laden und PV-Board neu starten (die pds-VM bleibt an)';
+  $('#bFiles').hidden = !(st.pdsEnabled && st.active === 'pds' && ph === 'ready' && !setOpen);
   const showPanel = !setOpen && st.active === 'pds' && ph !== 'ready';
   $('#panel').classList.toggle('show', showPanel);
   if (showPanel) {
@@ -281,7 +289,7 @@ pvb.on('open-settings', () => openSet());
 
 /* Einstellungen */
 let setOpen = false;
-const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'guacUrl', 'guacUser', 'guacConnection'];
+const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'pdsFileDir', 'guacUrl', 'guacUser', 'guacConnection'];
 async function openSet() {
   const c = await pvb.getSettings();
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
@@ -330,6 +338,7 @@ async function test(fn, out) {
 }
 $('#tPve').onclick = () => test(pvb.testPve, '#mPve');
 $('#tGuac').onclick = () => test(pvb.testGuac, '#mGuac');
+$('#tHelper').onclick = () => test(pvb.testHelper, '#mPve');
 $('#tUpd').onclick = () => test(pvb.updateCheck, '#mUpd');
 $('#tNotify').onclick = () => pvb.notifyTest();
 $('#forgetCert').onclick = async () => { await saveSet({ forgetCert: true }); const m = $('#mPve'); m.className = 'msg ok'; m.textContent = 'Zertifikat wird beim nächsten Kontakt neu gelernt.'; };
