@@ -1,7 +1,7 @@
 {
   "name": "pv-board-app",
   "productName": "PV-Board",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "PV-Board als Desktop-App mit Tabs für Board, VCOM und pds",
   "main": "src/main.js",
   "author": "Markus",
@@ -82,6 +82,7 @@
     },
     "portable": {
       "artifactName": "PV-Board-portable-${version}.exe"
-    }
+    },
+    "afterPack": "build/adhoc-sign.js"
   }
 }
