@@ -1,8 +1,12 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.4.4', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'Mitteilungen verschwinden nicht mehr kurz, wenn die Maus darüber und wieder weg geht' },
+    { t: 'besser', s: 'Mitteilungen: Knöpfe und Karte leuchten deutlich auf, wenn die Maus darauf ist' }
+  ] },
   { v: '1.4.3', d: '01.12.2026', items: [
-    { t: 'fehler', s: 'Hand als Mauszeiger auch auf den Knöpfen der Mitteilungen unten rechts' }
+    { t: 'besser', s: 'Versuch: Hand als Mauszeiger in den Mitteilungen (unter macOS nicht möglich, in 1.4.4 zurückgenommen)' }
   ] },
   { v: '1.4.2', d: '01.12.2026', items: [
     { t: 'neu', s: 'Im Verlauf zu einer älteren Version zurückkehren (Maus über die Version → „Zu dieser Version zurück“)' }

@@ -10,10 +10,8 @@ function ensureWin() {
   if (nwin && !nwin.isDestroyed()) return nwin;
   nwin = new BrowserWindow({
     width: W, height: 120, show: false, frame: false, transparent: true, resizable: false, movable: false,
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
-    // Mac: als Panel, das die App nicht nach vorne holt. Nur so zeigt macOS über den Knöpfen die Hand –
-    // in einem Fenster, das nie aktiv wird, bleibt der Mauszeiger immer ein Pfeil.
-    ...(IS_MAC ? { type: 'panel', focusable: true } : { focusable: false }),
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false,
+    // macOS zeigt in einem Fenster, das nie aktiv wird, keinen anderen Mauszeiger – dafür gibt es deutliche Hover-Effekte
     alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'notify-preload.js'), contextIsolation: true, sandbox: true }
   });
@@ -73,9 +71,6 @@ function init(c) {
   ipcMain.on('notify-size', (_e, h) => { lastH = Math.ceil(+h || 0); if (nwin && nwin.isVisible()) place(lastH); });
   ipcMain.on('notify-hover', (_e, on) => {
     hover = on;
-    if (IS_MAC && nwin && !nwin.isDestroyed()) {                  // Maus drauf: Panel aktiv (Hand auf Knöpfen), Maus weg: wieder abgeben
-      try { if (on && !nwin.isFocused()) nwin.focus(); else if (!on && nwin.isFocused()) nwin.blur(); } catch (e) {}
-    }
     if (!on) cards.forEach(c => { c.at = Math.max(c.at, Date.now() - c.ttl + 8000); });
   });
 }
