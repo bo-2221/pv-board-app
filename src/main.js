@@ -5,9 +5,11 @@ const path = require('path');
 const cfg = require('./config');
 const pve = require('./pve');
 const updater = require('./updater');
+const notify = require('./notify');
 
 const IS_MAC = process.platform === 'darwin';
 const BAR_H = 44;
+const SUB_H = 34;            // Zeile mit den VCOM-Unter-Tabs
 
 // ohne „Electron“ im User-Agent – manche Portale lehnen sonst ab
 app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').replace(/ (pv-board-app|PV-Board)\/\S+/i, '');
@@ -19,7 +21,9 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 if (IS_MAC) app.commandLine.appendSwitch('use-mock-keychain');
 
 let win = null;
-const views = {};            // board, vcom, pds
+const views = {};            // board, pds (VCOM-Ansichten stecken in vcomTabs)
+const vcomTabs = [];         // { id, view|null, url, title }
+let vcomActive = null, vcomSeq = 0;
 let active = 'board';
 let settingsOpen = false;
 let quitting = false;        // App beendet sich wirklich
@@ -63,6 +67,7 @@ function createWindow() {
   });
   if (!IS_MAC) win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'shell.html'));
+  win.webContents.on('before-input-event', shortcut);
   win.once('ready-to-show', () => {
     const s = conf().winState;
     if (s?.fullscreen) win.setFullScreen(true); else if (s?.maximized) win.maximize();
@@ -86,9 +91,12 @@ function createWindow() {
   layout();
 }
 
-function makeView(id) {
+function makeView(id, tab) {
   const v = new WebContentsView({
-    webPreferences: { partition: 'persist:' + id, contextIsolation: true, sandbox: true, spellcheck: false }
+    webPreferences: {
+      partition: 'persist:' + id, contextIsolation: true, sandbox: true, spellcheck: false,
+      ...(id === 'board' ? { preload: path.join(__dirname, 'board-preload.js'), backgroundThrottling: false } : {})
+    }
   });
   v.setBackgroundColor(id === 'pds' ? '#000000' : '#ffffff');
   win.contentView.addChildView(v);
@@ -97,6 +105,7 @@ function makeView(id) {
   wc.setWindowOpenHandler(d => openHandler(id, d));
   wc.on('will-navigate', (e, url) => navGuard(id, e, url));
   wc.on('context-menu', (_e, p) => contextMenu(wc, p));
+  wc.on('before-input-event', shortcut);
   if (id === 'board' || id === 'vcom') {   // Laden fehlgeschlagen (z. B. Netz beim App-Start noch nicht bereit): selbst erneut versuchen
     let tries = 0;
     wc.on('did-fail-load', (_e, code, _desc, url, isMain) => {
@@ -107,8 +116,13 @@ function makeView(id) {
     wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); });
   }
   if (id === 'vcom') {
-    wc.on('did-finish-load', vcomFill);
-    wc.on('did-navigate-in-page', vcomFill);
+    wc.on('did-finish-load', () => vcomFill(wc));
+    wc.on('did-navigate-in-page', () => vcomFill(wc));
+    if (tab) {
+      wc.on('page-title-updated', (_e, t) => { tab.title = vcomTitle(t); sendState(); saveVcomTabs(); });
+      const nav = () => { tab.url = wc.getURL(); saveVcomTabs(); };
+      wc.on('did-navigate', nav); wc.on('did-navigate-in-page', nav);
+    }
   }
   if (id === 'pds') {
     wc.on('did-finish-load', injectWait);
@@ -118,29 +132,38 @@ function makeView(id) {
   return v;
 }
 
+function allViews() { return [views.board, views.pds, ...vcomTabs.map(t => t.view)].filter(Boolean); }
+const vcomTab = id => vcomTabs.find(t => t.id === id);
+function curView() { return active === 'vcom' ? vcomTab(vcomActive)?.view : views[active]; }
+
 function repaint() {
   layout();
-  for (const v of Object.values(views)) { try { if (v.getVisible?.()) v.webContents.invalidate(); } catch (e) {} }
+  for (const v of allViews()) { try { if (v.getVisible?.()) v.webContents.invalidate(); } catch (e) {} }
 }
 
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
-  for (const [id, v] of Object.entries(views)) {
-    const show = id === active && !settingsOpen && (id !== 'pds' || pds.phase === 'ready');
+  const cur = settingsOpen || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
+  const top = BAR_H + (active === 'vcom' ? SUB_H : 0);
+  for (const v of allViews()) {
+    const show = v === cur;
     v.setVisible(show);
-    if (show) v.setBounds({ x: 0, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) });
+    if (show) v.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
   }
   sendState();
 }
 
+const TAB_ORDER = () => ['board', 'vcom', ...(pdsOn() ? ['pds'] : [])];
+function cycleTab(dir) { const L = TAB_ORDER(); showTab(L[(L.indexOf(active) + dir + L.length) % L.length]); }
+
 function showTab(id) {
   if (id === 'pds' && !pdsOn()) return;
-  if (id === 'vcom' && !views.vcom) { views.vcom = makeView('vcom'); views.vcom.webContents.loadURL(conf().vcomUrl); }
+  if (id === 'vcom') ensureVcom();
   active = id;
   if (id === 'pds') { pds.used = true; if (pds.phase === 'ready') guacCheck(); else if (['error', 'unreachable', 'nocfg'].includes(pds.phase)) pdsBoot(); }
   layout();
-  const v = views[id];
+  const v = curView();
   if (v && v.getVisible?.()) v.webContents.focus();
 }
 
@@ -149,9 +172,61 @@ function sendState() {
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
     pds: { phase: pds.phase, msg: pds.msg, secs: pds.secs },
-    vcomLoaded: !!views.vcom,
+    vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err }
   });
+}
+
+/* ---------------- VCOM: Haupt-Tab mit Unter-Tabs ---------------- */
+const vcomTitle = t => String(t || '').replace(/^\s*(VCOM|meteocontrol)\s*[-–|:]\s*/i, '').replace(/\s*[-–|:]\s*(VCOM|meteocontrol)[^]*$/i, '').trim().slice(0, 40) || 'VCOM';
+const sysId = u => (/systemId\/(\d+)/i.exec(u || '') || [])[1] || '';
+let saveVT = null;
+function saveVcomTabs() {
+  clearTimeout(saveVT);
+  saveVT = setTimeout(() => cfg.save({ vcomTabs: vcomTabs.map(t => ({ url: t.url, title: t.title })), vcomActiveIdx: Math.max(0, vcomTabs.findIndex(t => t.id === vcomActive)) }), 500);
+}
+function vcomLoadTab(t) { if (!t.view) { t.view = makeView('vcom', t); t.view.webContents.loadURL(t.url || conf().vcomUrl); } }
+function ensureVcom() {
+  if (!vcomTabs.length) {
+    const saved = (conf().vcomTabs || []).filter(x => x && x.url);
+    for (const s of saved.slice(0, 12)) vcomTabs.push({ id: ++vcomSeq, view: null, url: s.url, title: s.title || 'VCOM' });
+    if (!vcomTabs.length) vcomTabs.push({ id: ++vcomSeq, view: null, url: conf().vcomUrl, title: 'VCOM' });
+    vcomActive = (vcomTabs[Math.min(+conf().vcomActiveIdx || 0, vcomTabs.length - 1)] || vcomTabs[0]).id;
+  }
+  if (!vcomTab(vcomActive)) vcomActive = vcomTabs[0].id;
+  vcomLoadTab(vcomTab(vcomActive));
+}
+function vcomSelect(id) { if (!vcomTab(id)) return; vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
+function vcomNew(url) {
+  ensureVcom();
+  if (vcomTabs.length >= 12) { const old = vcomTabs.find(t => t.id !== vcomActive); if (old) vcomClose(old.id, true); }
+  const t = { id: ++vcomSeq, view: null, url: url || conf().vcomUrl, title: 'VCOM' };
+  vcomTabs.push(t); vcomActive = t.id; vcomLoadTab(t); saveVcomTabs(); showTab('vcom');
+}
+function vcomClose(id, quiet) {
+  const i = vcomTabs.findIndex(t => t.id === id); if (i < 0) return;
+  const [t] = vcomTabs.splice(i, 1);
+  if (t.view) { try { win.contentView.removeChildView(t.view); t.view.webContents.close(); } catch (e) {} }
+  if (!vcomTabs.length) vcomTabs.push({ id: ++vcomSeq, view: null, url: conf().vcomUrl, title: 'VCOM' });
+  if (vcomActive === id) vcomActive = (vcomTabs[Math.min(i, vcomTabs.length - 1)]).id;
+  saveVcomTabs();
+  if (!quiet) showTab(active);
+}
+function vcomCycle(dir) { if (vcomTabs.length < 2) return; const i = vcomTabs.findIndex(t => t.id === vcomActive); vcomSelect(vcomTabs[(i + dir + vcomTabs.length) % vcomTabs.length].id); }
+
+/* ---------------- Tastenkürzel – auch im pds-Tab (dort fängt Guacamole sonst alle Tasten ab) ---------------- */
+function shortcut(e, input) {
+  if (input.type !== 'keyDown') return;
+  const k = String(input.key || ''), kl = k.toLowerCase(), mod = IS_MAC ? input.meta : input.control;
+  let h = null;
+  if ((input.meta || input.control) && !input.alt && !input.shift && ['1', '2', '3'].includes(k)) h = () => showTab(TAB_ORDER()[+k - 1] || active);
+  else if (input.control && k === 'Tab') h = () => cycleTab(input.shift ? -1 : 1);
+  else if (mod && !input.shift && k === ',') h = () => win.webContents.send('open-settings');
+  else if (mod && !input.shift && !input.alt && kl === 'r') h = () => action('reload');
+  else if (active === 'vcom' && mod && !input.shift && kl === 't') h = () => vcomNew();
+  else if (active === 'vcom' && mod && !input.shift && kl === 'w' && vcomTabs.length > 1) h = () => vcomClose(vcomActive);
+  else if (active === 'vcom' && mod && input.alt && (k === 'ArrowRight' || k === 'ArrowLeft')) h = () => vcomCycle(k === 'ArrowRight' ? 1 : -1);
+  if (h) { e.preventDefault(); h(); }
 }
 
 /* ---------------- Links aus dem Board verteilen ---------------- */
@@ -191,10 +266,16 @@ function navGuard(from, e, url) {
   if (from === 'board' && isVcom(u)) { e.preventDefault(); openInVcom(u.href); }
 }
 
+// VCOM-Link aus dem Board: gleiche Anlage schon offen → diesen Unter-Tab nehmen, sonst neuer Unter-Tab
 function openInVcom(url) {
-  if (!views.vcom) views.vcom = makeView('vcom');
-  views.vcom.webContents.loadURL(url);
-  showTab('vcom');
+  ensureVcom();
+  const id = sysId(url);
+  let t = id ? vcomTabs.find(x => sysId(x.view ? x.view.webContents.getURL() : x.url) === id) : null;
+  if (!t) { const cur = vcomTab(vcomActive); const curUrl = cur?.view ? cur.view.webContents.getURL() : cur?.url; if (cur && !sysId(curUrl)) t = cur; }   // Start-Tab ohne Anlage wiederverwenden
+  if (!t) return vcomNew(url);
+  vcomActive = t.id; vcomLoadTab(t);
+  if ((t.view.webContents.getURL() || '') !== url) t.view.webContents.loadURL(url);
+  saveVcomTabs(); showTab('vcom');
 }
 
 // Helfer-Links des Boards (Windows): pvb-pds://web/<base64url> und pvb-pds://open/<base64url>
@@ -277,8 +358,8 @@ async function guacCheck() {
 }
 
 // VCOM-Anmeldung vorausfüllen (nur auf Seiten von meteocontrol, nur ausfüllen – nicht absenden)
-function vcomFill() {
-  const wc = views.vcom?.webContents; if (!wc) return;
+function vcomFill(wc) {
+  if (!wc || wc.isDestroyed()) return;
   let u; try { u = new URL(wc.getURL()); } catch (e) { return; }
   if (u.protocol !== 'https:' || !isVcom(u)) return;
   const user = conf().vcomUser || '', pw = cfg.getSecret('vcomPassword');
@@ -366,6 +447,7 @@ function cancelCountdown() {
   if (!countdown) return false;
   clearTimeout(countdown.timer); clearInterval(countdown.tick); countdown = null;
   if (IS_MAC) app.dock.setBadge('');
+  applyBadge();
   win.show();
   pdsBoot();
   return true;
@@ -377,6 +459,63 @@ async function shutdownAndQuit() {
   try { await pve.vmShutdown(); } catch (e) {}
   quitting = true;
   app.quit();
+}
+
+/* ---------------- Alarme aus dem Board: eigene Mitteilungen und Zahl am Dock-Symbol ---------------- */
+let almKnown = null;           // Map Alarm-ID → true (nach erster Meldung)
+const almStageOf = new Map();  // Gruppe → Stufe
+let almUrgent = 0;
+ipcMain.on('board-alarms', (_e, d) => {
+  const L = Array.isArray(d?.list) ? d.list : [];
+  almUrgent = L.filter(g => g.stage === 'pflicht').length;
+  applyBadge();
+  const first = !almKnown;
+  if (first) almKnown = new Map();
+  const events = [];
+  for (const g of L) {
+    const fresh = (g.ids || []).filter(id => !almKnown.has(id));
+    const was = almStageOf.get(g.key);
+    if (!first && fresh.length) events.push({ kind: 'new', g });
+    else if (!first && was === 'beob' && g.stage === 'pflicht') events.push({ kind: 'urgent', g });
+    for (const id of g.ids || []) almKnown.set(id, true);
+    almStageOf.set(g.key, g.stage);
+  }
+  const n = conf().notify || {};
+  if (!events.length || !n.enabled) return;
+  if (win && win.isVisible() && win.isFocused() && active === 'board') return;   // Board ist sichtbar – keine Mitteilung nötig
+  if (!quietOk(n, !!d.offDay)) return;
+  for (const ev of events) {
+    if (ev.kind === 'new' && !n.newOutage) continue;
+    if (ev.kind === 'urgent' && !n.urgent) continue;
+    const g = ev.g, urgent = g.stage === 'pflicht';
+    const since = g.since ? new Date(g.since) : null;
+    const sinceTxt = since ? (since.toDateString() === new Date().toDateString() ? 'heute ' : since.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ') + since.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+    notify.show({
+      key: g.key, level: urgent ? 'dringend' : 'beobachten',
+      head: ev.kind === 'urgent' ? 'Jetzt dringend' : urgent ? 'Dringend' : 'Neuer Ausfall',
+      title: (g.data ? 'Datenausfall' : 'WR-Ausfall') + ' · ' + g.anlage,
+      sub: [g.data ? '' : (g.what || g.title), sinceTxt ? 'seit ' + sinceTxt : ''].filter(Boolean).join(' · ')
+    });
+  }
+});
+function quietOk(n, offDay) {
+  if (!n.workdaysOnly) return true;
+  if (offDay) return false;
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  const p = s => { const [h, mi] = String(s || '').split(':').map(x => +x || 0); return h * 60 + mi; };
+  return m >= p(n.from || '07:00') && m < p(n.to || '18:00');
+}
+function applyBadge() {
+  if (!IS_MAC || countdown) return;
+  const n = conf().notify || {};
+  app.dock.setBadge(n.badge !== false && almUrgent > 0 ? String(almUrgent) : '');
+}
+function notifyAction(a) {
+  if (!win) return;
+  if (countdown) cancelCountdown();
+  win.show(); win.focus();
+  showTab('board');
+  views.board?.webContents.send('board-action', { act: a.act === 'open' ? 'open' : a.act, key: a.key });
 }
 
 /* ---------------- Updates ---------------- */
@@ -420,7 +559,7 @@ function buildMenu() {
       { label: 'Neu laden', accelerator: 'CmdOrCtrl+R', click: () => action('reload') },
       { label: 'Zurück', accelerator: 'CmdOrCtrl+[', click: () => action('back') },
       { type: 'separator' },
-      { label: 'Entwicklerwerkzeuge', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'Ctrl+Shift+I', click: () => views[active]?.webContents.openDevTools({ mode: 'detach' }) },
+      { label: 'Entwicklerwerkzeuge', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'Ctrl+Shift+I', click: () => curView()?.webContents.openDevTools({ mode: 'detach' }) },
       { role: 'togglefullscreen', label: 'Vollbild' }] },
     { role: 'windowMenu', label: 'Fenster' }
   ];
@@ -428,18 +567,23 @@ function buildMenu() {
 }
 
 function action(a) {
-  const v = views[active];
+  const v = curView();
   if (a === 'reload') {
     if (active === 'pds') { if (pds.phase === 'ready') pve.guacClientUrl().then(u => views.pds.webContents.loadURL(u)).catch(e => setPds('error', e.message)); else pdsBoot(); }
     else v?.webContents.reload();
   }
   if (a === 'back' && v?.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack();
   if (a === 'home') { if (active === 'board') v?.webContents.loadURL(conf().boardUrl); if (active === 'vcom') v?.webContents.loadURL(conf().vcomUrl); }
+  if (a === 'vcom-new') vcomNew();
   if (a === 'external') { const u = v?.webContents.getURL(); if (u && /^https?:/.test(u) && active !== 'pds') shell.openExternal(u); }
 }
 
 /* ---------------- IPC ---------------- */
 ipcMain.on('tab', (_e, id) => showTab(id));
+ipcMain.on('vcom-select', (_e, id) => vcomSelect(+id));
+ipcMain.on('vcom-close', (_e, id) => vcomClose(+id));
+ipcMain.on('vcom-new', () => vcomNew());
+ipcMain.on('notify-test', () => notify.show({ key: 'test', level: 'dringend', head: 'Dringend', title: 'WR-Ausfall · Testanlage', sub: 'So sehen Mitteilungen aus – „Später“ schließt sie' }));
 ipcMain.on('action', (_e, a) => action(a));
 ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });
 ipcMain.on('pds-retry', () => pdsBoot());
@@ -452,7 +596,8 @@ ipcMain.handle('settings-save', (_e, s) => {
   if (s && s.forgetCert) s.pveFingerprint = '';
   cfg.save(s || {});
   if (s && s.ghToken) updateCheck(false);
-  if (s && (s.vcomUser !== undefined || s.vcomPassword)) vcomFill();
+  if (s && (s.vcomUser !== undefined || s.vcomPassword)) vcomTabs.forEach(t => t.view && vcomFill(t.view.webContents));
+  if (s && s.notify) applyBadge();
   if (conf().boardUrl !== oldBoard) views.board.webContents.loadURL(conf().boardUrl);
   buildMenu();
   if (pdsOn() && (!oldPds || ['error', 'unreachable', 'nocfg', 'off'].includes(pds.phase))) pdsBoot();
@@ -470,6 +615,7 @@ app.whenReady().then(() => {
   installBoardProtocol();
   buildMenu();
   createWindow();
+  notify.init({ getWin: () => win, onAction: notifyAction, conf });
   setTimeout(() => updateCheck(false), 3000);
   setInterval(() => updateCheck(false), 30 * 1000);   // alle 30 s – wie beim Board erscheint ein neues Update nach wenigen Sekunden
   win.on('focus', () => { if (Date.now() - lastCheck > 30 * 60000) updateCheck(false); });

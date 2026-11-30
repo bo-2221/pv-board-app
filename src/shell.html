@@ -26,6 +26,22 @@
   .ib:hover{background:rgba(255,255,255,.08);color:#fff}
   .ib svg{width:17px;height:17px}
   .status{color:var(--mut);font-size:12px;margin-right:6px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* VCOM-Unter-Tabs */
+  .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:#22385a;border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
+  .sub.show{display:flex}
+  .sub::-webkit-scrollbar{height:0}
+  .st{position:relative;display:flex;align-items:center;gap:6px;height:26px;max-width:220px;padding:0 6px 0 12px;border-radius:7px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;flex:none}
+  .st span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .st:hover{background:rgba(255,255,255,.07);color:var(--txt)}
+  .st.on{background:var(--bar2);color:#fff}
+  .st.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;background:var(--sun)}
+  .st .cx{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:inherit;opacity:.7}
+  .st .cx:hover{background:rgba(255,255,255,.15);opacity:1}
+  .st .cx svg{width:12px;height:12px}
+  .sadd{width:26px;height:26px;border-radius:7px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer;flex:none}
+  .sadd:hover{background:rgba(255,255,255,.08);color:#fff}
+  .sadd svg{width:15px;height:15px}
+  .ssep{width:1px;height:14px;background:rgba(255,255,255,.15);flex:none}
   /* Statusfläche für den pds-Tab */
   .panel{position:absolute;inset:44px 0 0 0;display:none;align-items:center;justify-content:center;background:#0e1828;color:var(--txt)}
   .panel.show{display:flex}
@@ -80,6 +96,8 @@
   <button class="ib" id="bSet" title="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
 
+<div class="sub" id="sub"></div>
+
 <div class="panel" id="panel"><div class="pbox">
   <div class="spin" id="pSpin"></div>
   <h2 id="pTitle">pds</h2>
@@ -128,6 +146,18 @@
   </div>
 
   <div class="card">
+    <h3>Mitteilungen</h3>
+    <p class="h">Eigenes Fenster unten rechts bei neuen Ausfällen, wenn PV-Board im Hintergrund ist oder ein anderer Tab offen ist.</p>
+    <label class="chk"><input type="checkbox" id="nEnabled"> Mitteilungen anzeigen</label>
+    <label class="chk"><input type="checkbox" id="nNew"> bei neuem Ausfall (WR- oder Datenausfall)</label>
+    <label class="chk"><input type="checkbox" id="nUrgent"> wenn ein Ausfall dringend wird</label>
+    <label class="chk"><input type="checkbox" id="nWork"> nur werktags (nicht am Wochenende und an Feiertagen)</label>
+    <div class="row"><label>Zeitraum</label><div class="inl"><input type="text" id="nFrom" placeholder="07:00"> bis <input type="text" id="nTo" placeholder="18:00"></div></div>
+    <label class="chk"><input type="checkbox" id="nBadge"> Zahl der dringenden Alarme am Dock-Symbol</label>
+    <div class="inl"><button class="btn" id="tNotify">Test-Mitteilung zeigen</button></div>
+  </div>
+
+  <div class="card">
     <h3>Updates</h3>
     <p class="h">Die App lädt neue Versionen selbst von GitHub. Dafür braucht sie einen Lese-Token für das Repository pv-board-app.</p>
     <div class="row"><label>Installierte Version</label><span id="curVer"></span></div>
@@ -156,6 +186,13 @@ $('#bReload').onclick = () => pvb.action('reload');
 $('#bExt').onclick = () => pvb.action('external');
 $('#bSet').onclick = () => setOpen ? closeSet() : openSet();
 $('#bUpd').onclick = () => pvb.updateInstall();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+$('#sub').addEventListener('click', e => {
+  const x = e.target.closest('[data-vx]'); if (x) { e.stopPropagation(); return pvb.vcomClose(+x.dataset.vx); }
+  const t = e.target.closest('[data-vt]'); if (t) return pvb.vcomSelect(+t.dataset.vt);
+  if (e.target.closest('#vAdd')) pvb.vcomNew();
+});
+$('#sub').addEventListener('auxclick', e => { const t = e.target.closest('[data-vt]'); if (t && e.button === 1) pvb.vcomClose(+t.dataset.vt); });
 
 const PH = {
   check: ['pds wird vorbereitet', true], starting: ['pds-VM startet', true], waitrdp: ['Windows startet', true],
@@ -171,6 +208,18 @@ function render() {
   dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login'].includes(ph) ? 'busy' : ph === 'off' ? '' : 'err');
   const busy = ['check', 'starting', 'waitrdp', 'login'].includes(ph);
   $('#status').textContent = st.pdsEnabled && busy ? (PH[ph][0] + (st.pds.secs ? ` · ${st.pds.secs} s` : '') + ' …') : (st.pdsEnabled && ph === 'ready' && st.pds.msg ? st.pds.msg : '');
+  const sub = $('#sub'), showSub = st.active === 'vcom' && !setOpen && (st.vcomTabs || []).length;
+  sub.classList.toggle('show', !!showSub);
+  if (showSub) {
+    const XI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    const key = JSON.stringify(st.vcomTabs);
+    if (sub.dataset.k !== key) {
+      sub.dataset.k = key;
+      sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" data-vt="${t.id}" title="${esc(t.title)}"><span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
+        '<button class="sadd" id="vAdd" title="Neuer VCOM-Tab (Cmd+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>';
+      sub.querySelector('.st.on')?.scrollIntoView({ inline: 'nearest' });
+    }
+  }
   const u = st.update || {}, bu = $('#bUpd');
   bu.hidden = !u.version;
   bu.disabled = !!u.busy;
@@ -201,6 +250,8 @@ async function openSet() {
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward; $('#vcomAutoLogin').checked = !!c.vcomAutoLogin;
+  const n = c.notify || {}; $('#nEnabled').checked = !!n.enabled; $('#nNew').checked = !!n.newOutage; $('#nUrgent').checked = !!n.urgent; $('#nWork').checked = !!n.workdaysOnly; $('#nFrom').value = n.from || '07:00'; $('#nTo').value = n.to || '18:00'; $('#nBadge').checked = n.badge !== false;
+  $('#nBadge').closest('.chk').style.display = c.isMac ? '' : 'none';
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
   $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
   $('#curVer').textContent = c.version; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)'; $('#mUpd').textContent = '';
@@ -216,7 +267,9 @@ function collect() {
   const o = {};
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
-  o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked; o.pdsLinkForward = $('#pdsLinkForward').checked;
+  o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked;
+  const tm = v => /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim().padStart(5, '0') : null;
+  o.notify = { enabled: $('#nEnabled').checked, newOutage: $('#nNew').checked, urgent: $('#nUrgent').checked, workdaysOnly: $('#nWork').checked, from: tm($('#nFrom').value) || '07:00', to: tm($('#nTo').value) || '18:00', badge: $('#nBadge').checked }; o.pdsLinkForward = $('#pdsLinkForward').checked;
   o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim(); o.vcomPassword = $('#vcomPassword').value;
   o.minCover = { right: +$('#cRight').value || 0, width: +$('#cWidth').value || 0, height: +$('#cHeight').value || 0, visible: $('#cVisible').checked };
   return o;
@@ -241,6 +294,7 @@ async function test(fn, out) {
 $('#tPve').onclick = () => test(pvb.testPve, '#mPve');
 $('#tGuac').onclick = () => test(pvb.testGuac, '#mGuac');
 $('#tUpd').onclick = () => test(pvb.updateCheck, '#mUpd');
+$('#tNotify').onclick = () => pvb.notifyTest();
 $('#forgetCert').onclick = async () => { await saveSet({ forgetCert: true }); const m = $('#mPve'); m.className = 'msg ok'; m.textContent = 'Zertifikat wird beim nächsten Kontakt neu gelernt.'; };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && setOpen) closeSet(); });
 render();

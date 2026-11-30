@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>PV-Board Mitteilungen</title>
+<style>
+  html,body{margin:0;background:transparent;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#e8edf4;overflow:hidden;user-select:none}
+  #wrap{display:flex;flex-direction:column;gap:10px;padding:2px}
+  .card{position:relative;background:#1a2c4b;border:1px solid #2d4466;border-radius:12px;padding:12px 14px;cursor:pointer;animation:in .25s ease-out}
+  .card:hover{border-color:#4a6488}
+  @keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .hd{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb0c4;padding-right:18px}
+  .hd svg{width:16px;height:16px;flex:none}
+  .lv{color:#9fb0c4}.lv.r{color:#f0997b}
+  .tm{margin-left:auto}
+  .tt{font-size:14px;font-weight:600;margin-top:6px}
+  .sb{font-size:12px;color:#9fb0c4;margin-top:2px}
+  .bt{display:flex;gap:6px;margin-top:10px}
+  button{font:inherit;font-size:12px;border-radius:8px;padding:5px 10px;cursor:pointer}
+  .pri{background:#efbd30;color:#1a2c4b;border:0;font-weight:600}.pri:hover{background:#fab90f}
+  .sec{background:transparent;color:#e8edf4;border:1px solid rgba(255,255,255,.3)}.sec:hover{background:rgba(255,255,255,.08)}
+  .lat{background:transparent;color:#9fb0c4;border:0;margin-left:auto}.lat:hover{color:#fff}
+  .x{position:absolute;top:8px;right:8px;width:20px;height:20px;border:0;background:transparent;color:#9fb0c4;padding:0;display:grid;place-items:center}
+  .x:hover{color:#fff}
+  .more{text-align:center;font-size:12px;color:#9fb0c4;background:#1a2c4b;border:1px solid #2d4466;border-radius:10px;padding:6px}
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<script>
+const wrap = document.getElementById('wrap');
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="#efbd30" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+const X = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let cards = [];
+function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'jetzt' : m < 60 ? `vor ${m} Min.` : `vor ${Math.round(m / 60)} Std.`; }
+function render(d) {
+  cards = d.cards || [];
+  wrap.innerHTML = (d.more ? `<div class="more">${d.more} weitere Mitteilung${d.more === 1 ? '' : 'en'}</div>` : '') + cards.map(c => `
+    <div class="card" data-id="${c.id}">
+      <button class="x" data-a="later" title="Schließen">${X}</button>
+      <div class="hd">${SUN}<span>PV-Board · <span class="lv ${c.level === 'dringend' ? 'r' : ''}">${esc(c.head)}</span></span><span class="tm" data-t="${c.at}">${ago(c.at)}</span></div>
+      <div class="tt">${esc(c.title)}</div>
+      ${c.sub ? `<div class="sb">${esc(c.sub)}</div>` : ''}
+      <div class="bt"><button class="pri" data-a="qv">Schnellansicht</button><button class="sec" data-a="vcom">In VCOM öffnen</button><button class="lat" data-a="later">Später</button></div>
+    </div>`).join('');
+  size();
+}
+function size() { requestAnimationFrame(() => pvbNotify.size(wrap.getBoundingClientRect().height + 4)); }
+wrap.addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const b = e.target.closest('[data-a]');
+  pvbNotify.act(+card.dataset.id, b ? b.dataset.a : 'open');
+});
+document.addEventListener('mouseenter', () => pvbNotify.hover(true));
+document.addEventListener('mouseleave', () => pvbNotify.hover(false));
+setInterval(() => document.querySelectorAll('[data-t]').forEach(el => { el.textContent = ago(+el.dataset.t); }), 30000);
+new ResizeObserver(size).observe(wrap);
+pvbNotify.on(render);
+</script>
+</body>
+</html>

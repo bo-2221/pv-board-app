@@ -27,7 +27,10 @@ const DEFAULTS = {
   shutdownDelayMin: 5,
   minCover: { right: 92, width: 46, height: 32, visible: false },   // Sperrfläche über dem Minimieren-Knopf von pds
   pveFingerprint: '',                 // Zertifikat von Proxmox, beim ersten Kontakt gemerkt
-  winState: null                      // Fenstergröße und -position beim letzten Schließen
+  winState: null,                     // Fenstergröße und -position beim letzten Schließen
+  vcomTabs: [],                       // offene VCOM-Unter-Tabs [{ url, title }]
+  vcomActiveIdx: 0,
+  notify: { enabled: true, workdaysOnly: true, from: '07:00', to: '18:00', newOutage: true, urgent: true, badge: true }
 };
 const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken', 'vcomPassword'];
 
@@ -38,7 +41,7 @@ function load() {
   if (cache) return cache;
   let raw = {};
   try { raw = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch (e) { raw = {}; }
-  cache = { ...DEFAULTS, ...raw, minCover: { ...DEFAULTS.minCover, ...(raw.minCover || {}) } };
+  cache = { ...DEFAULTS, ...raw, minCover: { ...DEFAULTS.minCover, ...(raw.minCover || {}) }, notify: { ...DEFAULTS.notify, ...(raw.notify || {}) } };
   return cache;
 }
 
@@ -48,7 +51,7 @@ function save(patch) {
   for (const [k, v] of Object.entries(patch || {})) {
     if (SECRET_KEYS.includes(k)) continue;
     if (!(k in DEFAULTS)) continue;
-    next[k] = k === 'minCover' ? { ...cur.minCover, ...(v || {}) } : v;
+    next[k] = k === 'minCover' ? { ...cur.minCover, ...(v || {}) } : k === 'notify' ? { ...cur.notify, ...(v || {}) } : v;
   }
   for (const k of SECRET_KEYS) if (patch && typeof patch[k] === 'string' && patch[k] !== '') setSecret(k, patch[k]);
   const store = { ...next };

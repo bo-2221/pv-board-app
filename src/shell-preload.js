@@ -3,6 +3,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('pvb', {
   tab: id => ipcRenderer.send('tab', id),
+  vcomSelect: id => ipcRenderer.send('vcom-select', id),
+  vcomClose: id => ipcRenderer.send('vcom-close', id),
+  vcomNew: () => ipcRenderer.send('vcom-new'),
+  notifyTest: () => ipcRenderer.send('notify-test'),
   action: a => ipcRenderer.send('action', a),
   settingsOpen: open => ipcRenderer.send('settings-open', open),
   getSettings: () => ipcRenderer.invoke('settings-get'),
