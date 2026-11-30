@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('pvb', {
   tab: id => ipcRenderer.send('tab', id),
   vcomSelect: id => ipcRenderer.send('vcom-select', id),
   vcomClose: id => ipcRenderer.send('vcom-close', id),
+  vcomMove: (id, target, after) => ipcRenderer.send('vcom-move', id, target, after),
   vcomNew: () => ipcRenderer.send('vcom-new'),
   notifyTest: () => ipcRenderer.send('notify-test'),
   action: a => ipcRenderer.send('action', a),

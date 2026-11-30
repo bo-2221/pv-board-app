@@ -41,6 +41,9 @@
   .sadd{width:26px;height:26px;border-radius:7px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer;flex:none}
   .sadd:hover{background:rgba(255,255,255,.08);color:#fff}
   .sadd svg{width:15px;height:15px}
+  .st.drag{opacity:.4}
+  .st.dropL{box-shadow:inset 2px 0 0 var(--sun)}
+  .st.dropR{box-shadow:inset -2px 0 0 var(--sun)}
   .ssep{width:1px;height:14px;background:rgba(255,255,255,.15);flex:none}
   /* Statusfläche für den pds-Tab */
   .panel{position:absolute;inset:44px 0 0 0;display:none;align-items:center;justify-content:center;background:#0e1828;color:var(--txt)}
@@ -192,6 +195,33 @@ $('#sub').addEventListener('click', e => {
   const t = e.target.closest('[data-vt]'); if (t) return pvb.vcomSelect(+t.dataset.vt);
   if (e.target.closest('#vAdd')) pvb.vcomNew();
 });
+// Unter-Tabs per Ziehen verschieben
+let dragId = null;
+const clearDrop = () => document.querySelectorAll('#sub .dropL,#sub .dropR').forEach(b => b.classList.remove('dropL', 'dropR'));
+$('#sub').addEventListener('dragstart', e => {
+  const t = e.target.closest('[data-vt]'); if (!t) return;
+  dragId = +t.dataset.vt; t.classList.add('drag');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragId));
+});
+$('#sub').addEventListener('dragover', e => {
+  if (dragId == null) return;
+  const t = e.target.closest('[data-vt]'); if (!t) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  clearDrop();
+  if (+t.dataset.vt === dragId) return;
+  const r = t.getBoundingClientRect();
+  t.classList.add(e.clientX < r.left + r.width / 2 ? 'dropL' : 'dropR');
+});
+$('#sub').addEventListener('drop', e => {
+  e.preventDefault();
+  const t = e.target.closest('[data-vt]');
+  if (t && dragId != null && +t.dataset.vt !== dragId) {
+    const r = t.getBoundingClientRect();
+    pvb.vcomMove(dragId, +t.dataset.vt, e.clientX >= r.left + r.width / 2);
+  }
+  clearDrop();
+});
+$('#sub').addEventListener('dragend', () => { dragId = null; clearDrop(); document.querySelectorAll('#sub .drag').forEach(b => b.classList.remove('drag')); });
 $('#sub').addEventListener('auxclick', e => { const t = e.target.closest('[data-vt]'); if (t && e.button === 1) pvb.vcomClose(+t.dataset.vt); });
 
 const PH = {
@@ -216,7 +246,7 @@ function render() {
     const key = JSON.stringify(st.vcomTabs);
     if (sub.dataset.k !== key) {
       sub.dataset.k = key;
-      sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" data-vt="${t.id}" title="${esc(t.title)}${t.board ? ' – Links aus dem Board öffnen hier' : ''}">${t.board ? BI : ''}<span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
+      sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" draggable="true" data-vt="${t.id}" title="${esc(t.title)}${t.board ? ' – Links aus dem Board öffnen hier' : ''}">${t.board ? BI : ''}<span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
         '<button class="sadd" id="vAdd" title="Neuer VCOM-Tab (Cmd+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>';
       sub.querySelector('.st.on')?.scrollIntoView({ inline: 'nearest' });
     }

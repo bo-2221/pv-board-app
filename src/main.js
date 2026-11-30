@@ -584,6 +584,15 @@ function action(a) {
 ipcMain.on('tab', (_e, id) => showTab(id));
 ipcMain.on('vcom-select', (_e, id) => vcomSelect(+id));
 ipcMain.on('vcom-close', (_e, id) => vcomClose(+id));
+ipcMain.on('vcom-move', (_e, id, target, after) => {
+  const from = vcomTabs.findIndex(t => t.id === +id);
+  if (from < 0 || +id === +target) return;
+  const [t] = vcomTabs.splice(from, 1);
+  let to = vcomTabs.findIndex(x => x.id === +target);
+  if (to < 0) { vcomTabs.splice(from, 0, t); return; }
+  vcomTabs.splice(after ? to + 1 : to, 0, t);
+  saveVcomTabs(); sendState();
+});
 ipcMain.on('vcom-new', () => vcomNew());
 ipcMain.on('notify-test', () => {
   notify.show({ key: 'test-neu', level: 'beobachten', head: 'Neuer Ausfall', title: 'String-Ausfall · Testanlage Nord', sub: 'Beispiel: neue Meldung zum Beobachten' });
