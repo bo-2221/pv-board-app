@@ -864,8 +864,8 @@ ipcMain.handle('test-helper', async () => {
   if (!r || !r.helper) return { ok: false, msg: NOHELP };
   cfg.save({ pdsHelperSeen: true });
   const wins = (Array.isArray(r.windows) ? r.windows : r.windows ? [r.windows] : []).map(w => `„${w.title}“ ${w.w}×${w.h}${w.max ? ' maximiert' : ''}${w.main ? ' (Hauptfenster)' : ''}`).join(', ');
-  const old = (r.version || '1.0') < '1.1';
-  return { ok: !old && r.files !== false, msg: 'Helfer antwortet (Version ' + (r.version || '?') + (old ? ' – bitte pvb-helfer.ps1 aktualisieren und abmelden' : '') + ') · pds ' + (r.pds ? (r.ready ? 'offen und fertig' : 'offen') : 'nicht geöffnet') + (r.ablage ? ' · Board-Ablage B: verbunden' : ' · Board-Ablage B: fehlt') + (r.files === false ? ' · Dateifenster pvb-dateien.ps1 fehlt' : '') + (wins ? ' · Fenster: ' + wins : '') };
+  const old = (r.version || '1.0') < '1.2';
+  return { ok: !old && r.files !== false && !r.fileserr, msg: 'Helfer antwortet (Version ' + (r.version || '?') + (old ? ' – bitte pvb-helfer.ps1 aktualisieren und abmelden' : '') + ') · pds ' + (r.pds ? (r.ready ? 'offen und fertig' : 'offen') : 'nicht geöffnet') + (r.ablage ? ' · Board-Ablage B: verbunden' : ' · Board-Ablage B: fehlt') + (r.files === false ? ' · Dateifenster pvb-dateien.ps1 fehlt' : '') + (r.fileserr ? ' · Fehler Dateifenster: ' + String(r.fileserr).split(/\r?\n/).filter(Boolean).slice(0, 3).join(' ') : '') + (wins ? ' · Fenster: ' + wins : '') };
 });
 ipcMain.handle('test-guac', async () => { try { await pve.guacClientUrl(); return { ok: true, msg: 'Anmeldung klappt, Verbindung „' + conf().guacConnection + '“ gefunden' }; } catch (e) { return { ok: false, msg: e.message }; } });
 
