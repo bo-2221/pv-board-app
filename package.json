@@ -1,7 +1,7 @@
 {
   "name": "pv-board-app",
   "productName": "PV-Board",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "PV-Board als Desktop-App mit Tabs für Board, VCOM und pds",
   "main": "src/main.js",
   "author": "Markus",

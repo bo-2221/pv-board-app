@@ -94,9 +94,41 @@
   .tag{font-size:11px;color:#5b6b80;margin-left:6px}
   .upd{-webkit-app-region:no-drag;height:28px;padding:0 12px;border-radius:8px;border:0;background:var(--sun);color:#1a2c4b;font:inherit;font-weight:600;cursor:pointer;margin-right:6px}
   .upd:hover{background:var(--sun2)}.upd[disabled]{opacity:.8;cursor:default}
+  /* Startcheck beim App-Start */
+  .splash{position:fixed;inset:0;z-index:50;background:radial-gradient(120% 90% at 50% 110%,#24395e 0%,#13223b 55%,#0d1829 100%);display:none;align-items:center;justify-content:center;flex-direction:column;color:#eef0f3;-webkit-app-region:drag;transition:opacity .5s ease,transform .5s ease}
+  .splash.show{display:flex}.splash.leave{opacity:0;transform:scale(1.03)}
+  .splash .lg{width:68px;height:68px;border-radius:17px;background:linear-gradient(160deg,#24395e,#13223b);border:1px solid #33506f;display:grid;place-items:center;margin-bottom:18px;animation:spPop .55s .05s cubic-bezier(.2,.9,.3,1.3) both}
+  .splash .lg svg{width:36px;height:36px;stroke:#efbd30;fill:none;stroke-width:2;stroke-linecap:round;animation:spSpin 8s linear infinite}
+  .splash .wd{font:800 34px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.02em;animation:spUp .5s .25s both}.splash .wd b{color:#efbd30}
+  .splash .sb{font-size:12px;letter-spacing:.32em;color:#9fb0c4;margin-top:10px;text-transform:uppercase;animation:spUp .5s .35s both}
+  .splash .ck{width:360px;margin-top:30px;animation:spUp .45s .5s both}
+  .splash .rw{display:flex;align-items:center;gap:12px;height:36px;line-height:20px;color:#9fb0c4;font-size:13.5px;font-weight:500}
+  .splash .rw small{margin-left:auto;font-size:12px;color:#7b8a9b;white-space:nowrap}
+  .splash .st{width:20px;height:20px;border-radius:50%;border:2px solid #33506f;position:relative;flex:none;transition:background .25s,border-color .25s}
+  .splash .rw.wait .st::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:#efbd30;animation:spSpin .8s linear infinite}
+  .splash .rw.ok{color:#eef0f3}.splash .rw.ok .st{background:#4cc38a;border-color:#4cc38a;animation:spPop .3s both}
+  .splash .rw.ok .st::after{content:"";position:absolute;left:5px;top:1.5px;width:5px;height:9px;border:solid #13223b;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .splash .rw.info .st{border-color:#5a6270}.splash .rw.info .st::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:#9fb0c4}
+  .splash .pg{height:3px;border-radius:2px;background:#24395e;margin-top:16px;overflow:hidden}.splash .pg i{display:block;height:100%;width:0;background:#efbd30;border-radius:2px;transition:width .5s ease}
+  .splash .vs{position:absolute;bottom:18px;font-size:11.5px;color:#5f7290;letter-spacing:.04em}
+  @keyframes spPop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+  @keyframes spUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes spSpin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
+<div class="splash show" id="splash">
+  <div class="lg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></div>
+  <div class="wd">PV-<b>Board</b></div>
+  <div class="sb">E.M.S. Sun Control</div>
+  <div class="ck">
+    <div class="rw wait" id="spBoard"><span class="st"></span>Board laden<small></small></div>
+    <div class="rw wait" id="spVcom"><span class="st"></span>VCOM anmelden<small></small></div>
+    <div class="rw wait" id="spPds"><span class="st"></span>pds-VM starten<small></small></div>
+    <div class="pg"><i id="spBar"></i></div>
+  </div>
+  <div class="vs" id="spVer"></div>
+</div>
 <div class="bar">
   <div class="tabs" id="tabs">
     <button class="tab" data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>Board</button>
@@ -252,7 +284,30 @@ const PH = {
   nocfg: ['Einstellungen fehlen', false], off: ['pds ist nicht verbunden', false]
 };
 
+/* Startcheck */
+let spGone = false;
+function renderSplash() {
+  const b = st.boot, sp = $('#splash');
+  if (b === undefined) return;               // noch kein Stand vom Hauptprozess
+  if (!b) { if (!spGone) { spGone = true; sp.classList.remove('show'); } return; }
+  sp.classList.toggle('leave', !!b.leaving);
+  const row = (el, state, small) => { el.className = 'rw ' + state; el.querySelector('small').textContent = small || ''; };
+  row($('#spBoard'), b.board ? 'ok' : 'wait', b.boardHost);
+  row($('#spVcom'), b.vcom === 'ok' ? 'ok' : b.vcom === 'login' ? 'info' : 'wait', b.vcom === 'login' ? 'Anmeldung offen' : (b.vcomTabs > 1 ? b.vcomTabs + ' Unter-Tabs' : ''));
+  const pr = $('#spPds'); pr.hidden = !st.pdsEnabled;
+  const ph = st.pds?.phase || 'off', pmap = { check: 'Proxmox wird gefragt', starting: 'VM startet', waitrdp: 'Windows startet', login: 'pds verbindet' };
+  if (st.pdsEnabled) {
+    if (ph === 'ready') row(pr, 'ok', 'VM ' + b.vmid + ' bereit');
+    else if (['error', 'unreachable', 'nocfg'].includes(ph)) row(pr, 'info', ph === 'unreachable' ? 'nicht im Heimnetz' : 'siehe pds-Tab');
+    else row(pr, b.leaving ? 'info' : 'wait', b.leaving ? 'läuft im Hintergrund weiter' : (pmap[ph] || 'VM ' + b.vmid));
+  }
+  const parts = [b.board, b.vcom !== 'wait'].concat(st.pdsEnabled ? [ph === 'ready' || ['error', 'unreachable', 'nocfg'].includes(ph)] : []);
+  $('#spBar').style.width = (parts.filter(Boolean).length / parts.length * 100) + '%';
+  $('#spVer').textContent = 'Version ' + (b.version || '');
+}
+
 function render() {
+  renderSplash();
   document.body.classList.toggle('mac', !!st.isMac);
   $('#tabPds').hidden = !st.pdsEnabled; $('#sepPds').hidden = !st.pdsEnabled;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));

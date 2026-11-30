@@ -88,13 +88,42 @@ function createWindow() {
 
   views.board = makeView('board');
   views.board.webContents.loadURL(conf().boardUrl);
-  // VCOM-Unter-Tabs schon beim Start im Hintergrund laden (der aktive zuerst, die anderen nacheinander)
-  setTimeout(() => {
-    ensureVcom();
-    vcomTabs.filter(t => !t.view).forEach((t, i) => setTimeout(() => { if (vcomTabs.includes(t)) vcomLoadTab(t); }, 3000 * (i + 1)));
-  }, 4000);
+  // VCOM gleich mit laden (für den Startcheck); die übrigen Unter-Tabs danach nacheinander im Hintergrund
+  ensureVcom();
+  setTimeout(() => vcomTabs.filter(t => !t.view).forEach((t, i) => setTimeout(() => { if (vcomTabs.includes(t)) vcomLoadTab(t); }, 3000 * (i + 1))), 4000);
   if (pdsOn()) pdsBoot();
+  bootStart();
   layout();
+}
+
+/* ---------------- Startcheck (Startanimation): Board laden, VCOM anmelden, pds-VM starten ---------------- */
+// Nur beim echten Start; nach einem Update (App startet sich selbst neu) nicht
+const boot = { on: true, leaving: false, board: false, vcom: 'wait', t0: Date.now(), pwSince: 0 };
+function bootStart() {
+  const u = +conf().updatedAt || 0;
+  if (u && Date.now() - u < 180000) { cfg.save({ updatedAt: 0 }); boot.on = false; return; }
+  const iv = setInterval(() => { if (!boot.on || boot.leaving) return clearInterval(iv); bootVcomProbe(); bootCheck(); }, 700);
+}
+function bootVcomProbe() {
+  if (boot.vcom !== 'wait') return;
+  const wc = vcomTab(vcomActive)?.view?.webContents; if (!wc || wc.isDestroyed() || wc.isLoading()) return;
+  let u; try { u = new URL(wc.getURL()); } catch (e) { return; }
+  if (!isVcom(u)) return;
+  wc.executeJavaScript("(function(){var p=[].slice.call(document.querySelectorAll('input[type=password]')).filter(function(x){return x.offsetParent!==null});return {pw:p.length>0,ready:document.readyState==='complete'&&document.body&&document.body.innerText.length>40}})()").then(r => {
+    if (!boot.on || boot.vcom !== 'wait' || !r || !r.ready) return;
+    if (!r.pw) { boot.vcom = 'ok'; sendState(); bootCheck(); return; }
+    if (!boot.pwSince) boot.pwSince = Date.now();
+    const haveCreds = !!(conf().vcomUser && cfg.getSecret('vcomPassword') && conf().vcomAutoLogin);
+    if (!haveCreds || Date.now() - boot.pwSince > 7000) { boot.vcom = 'login'; sendState(); bootCheck(); }
+  }).catch(() => {});
+}
+function bootCheck() {
+  if (!boot.on || boot.leaving) return;
+  const el = Date.now() - boot.t0;
+  if ((boot.board && boot.vcom !== 'wait' && el >= 1900) || el > 12000) {
+    boot.leaving = true; sendState();
+    setTimeout(() => { boot.on = false; layout(); setTimeout(repaint, 60); const v = curView(); if (v) v.webContents.focus(); }, 520);
+  }
 }
 
 function makeView(id, tab) {
@@ -119,7 +148,7 @@ function makeView(id, tab) {
       tries++;
       setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(url || (id === 'board' ? conf().boardUrl : conf().vcomUrl)); }, Math.min(2000 * tries, 10000));
     });
-    wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); });
+    wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); if (id === 'board' && boot.on && !boot.board) { boot.board = true; sendState(); bootCheck(); } });
   }
   if (id === 'vcom') {
     wc.on('did-finish-load', () => vcomFill(wc));
@@ -164,7 +193,7 @@ function repaint() {
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
-  const cur = settingsOpen || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
+  const cur = boot.on || settingsOpen || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
   const top = BAR_H + (active === 'vcom' ? SUB_H : 0);
   for (const v of allViews()) {
     const show = v === cur;
@@ -193,7 +222,8 @@ function sendState() {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
-    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err }
+    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err },
+    boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion() } : null
   });
 }
 
@@ -739,6 +769,7 @@ async function updateCheck(manual) {
 async function updateInstall() {
   if (!upd.rel || upd.busy) return;
   upd.busy = true; upd.pct = 0; upd.err = ''; sendState();
+  cfg.save({ updatedAt: Date.now() });                // nach dem Neustart keine Startanimation
   try {
     await updater.install(upd.rel, p => { upd.pct = p; sendState(); }, () => { quitting = true; app.quit(); });   // VM bleibt beim Update an
   } catch (e) { upd.busy = false; upd.err = e.message; sendState(); }
