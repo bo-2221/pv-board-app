@@ -97,7 +97,8 @@
     <div class="row"><label for="vcomUrl">VCOM-Startseite</label><input type="text" id="vcomUrl"></div>
     <div class="row"><label for="vcomUser">VCOM-Benutzer</label><input type="text" id="vcomUser" autocomplete="off"></div>
     <div class="row"><label for="vcomPassword">VCOM-Passwort<span class="tag" id="hasVcom"></span></label><input type="password" id="vcomPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div>
-    <p class="h" style="margin:4px 0 0">Wird bei der VCOM-Anmeldung automatisch eingetragen – angemeldet wird erst mit deinem Klick.</p>
+    <label class="chk"><input type="checkbox" id="vcomAutoLogin"> nach dem Ausfüllen automatisch anmelden</label>
+    <p class="h" style="margin:4px 0 0">Benutzer und Passwort werden bei der VCOM-Anmeldung eingetragen. Klappt die Anmeldung nicht, versucht es die App höchstens einmal pro Minute.</p>
   </div>
 
   <div class="card" id="cPds">
@@ -199,7 +200,7 @@ async function openSet() {
   const c = await pvb.getSettings();
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
-  $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward;
+  $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward; $('#vcomAutoLogin').checked = !!c.vcomAutoLogin;
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
   $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
   $('#curVer').textContent = c.version; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)'; $('#mUpd').textContent = '';
@@ -215,7 +216,7 @@ function collect() {
   const o = {};
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
-  o.pdsEnabled = $('#pdsEnabled').checked; o.pdsLinkForward = $('#pdsLinkForward').checked;
+  o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked; o.pdsLinkForward = $('#pdsLinkForward').checked;
   o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim(); o.vcomPassword = $('#vcomPassword').value;
   o.minCover = { right: +$('#cRight').value || 0, width: +$('#cWidth').value || 0, height: +$('#cHeight').value || 0, visible: $('#cVisible').checked };
   return o;

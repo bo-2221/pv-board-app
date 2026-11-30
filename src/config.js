@@ -9,6 +9,7 @@ const DEFAULTS = {
   boardUrl: 'https://pvb.moxlab.de/',
   vcomUrl: 'https://www1.meteocontrol.de/vcom/',
   vcomUser: '',                       // VCOM-Anmeldung wird damit vorausgefüllt (Passwort verschlüsselt)
+  vcomAutoLogin: true,                // nach dem Ausfüllen automatisch anmelden
   pdsEnabled: IS_MAC,                 // pds-Tab mit VM nur am Mac (zu Hause)
   pveUrl: 'https://192.168.1.200:8006',
   pveNode: 'proxmox',

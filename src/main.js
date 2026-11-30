@@ -95,6 +95,7 @@ function makeView(id) {
     wc.on('did-navigate-in-page', vcomFill);
   }
   if (id === 'pds') {
+    wc.on('did-finish-load', injectWait);
     wc.on('did-finish-load', injectCover);
     wc.on('did-navigate-in-page', injectCover);
   }
@@ -261,7 +262,8 @@ function vcomFill() {
   if (u.protocol !== 'https:' || !isVcom(u)) return;
   const user = conf().vcomUser || '', pw = cfg.getSecret('vcomPassword');
   if (!user && !pw) return;
-  wc.executeJavaScript(`(function(U,P){
+  const auto = !!conf().vcomAutoLogin;
+  wc.executeJavaScript(`(function(U,P,AUTO){
     if(!/(^|\\.)meteocontrol\\.(de|com)$/i.test(location.hostname))return;
     var set=function(el,v){if(!el||!v||el.value)return;var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
     var vis=function(el){return el&&el.offsetParent!==null&&!el.disabled&&!el.readOnly};
@@ -269,10 +271,40 @@ function vcomFill() {
       var cand=[].slice.call(document.querySelectorAll('input[autocomplete=username],input[type=email],input[name*=user i],input[id*=user i],input[name*=login i],input[name*=mail i],input[type=text]')).filter(vis);
       var us=cand[0];
       if(pw&&!us){var all=[].slice.call(document.querySelectorAll('input')).filter(vis);var i=all.indexOf(pw);if(i>0)us=all[i-1]}
-      if(us)set(us,U);if(pw)set(pw,P);return !!pw};
+      if(us)set(us,U);if(pw)set(pw,P);
+      if(pw&&AUTO&&pw.value&&(!us||us.value)){var last=+(sessionStorage.getItem('pvbVcomAuto')||0);
+        if(Date.now()-last>60000){sessionStorage.setItem('pvbVcomAuto',String(Date.now()));   // höchstens einmal pro Minute – kein Endlos-Versuch bei falschem Passwort
+          setTimeout(function(){var f=pw.form;var b=(f||document).querySelector('button[type=submit],input[type=submit]')||[].slice.call((f||document).querySelectorAll('button')).filter(vis).filter(function(x){return /anmelden|login|log in|sign in|weiter/i.test(x.textContent||x.value||'')})[0];
+            if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();},400)}}
+      return !!pw};
     if(fill())return;var n=0,mo=new MutationObserver(function(){if(fill()||++n>200)mo.disconnect()});
     mo.observe(document.documentElement,{childList:true,subtree:true});setTimeout(function(){mo.disconnect()},20000);
-  })(${JSON.stringify(user)},${JSON.stringify(pw)})`).catch(() => {});
+  })(${JSON.stringify(user)},${JSON.stringify(pw)},${auto})`).catch(() => {});
+}
+
+// Im pds-Tab „pds wird gestartet …“ zeigen, bis das erste pds-Fenster (Anmeldung) im Bild ist
+function injectWait() {
+  const wc = views.pds?.webContents; if (!wc || !/#\/client\//.test(wc.getURL())) return;
+  wc.executeJavaScript(`(function(){
+    if(document.getElementById('pvb-wait'))return;
+    var o=document.createElement('div');o.id='pvb-wait';
+    o.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#0e1828;color:#e8edf4;display:flex;align-items:center;justify-content:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif';
+    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">pds wird gestartet</div><div style="color:#9fb0c4">Das Anmeldefenster erscheint gleich …</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
+    document.documentElement.appendChild(o);
+    var t0=Date.now(),probe=document.createElement('canvas');probe.width=64;probe.height=40;var pc=probe.getContext('2d',{willReadFrequently:true});
+    var done=function(){clearInterval(iv);o.remove()};
+    var iv=setInterval(function(){
+      if(Date.now()-t0>180000)return done();
+      var n=document.querySelector('.notification, .client-status-modal .notification');if(n&&n.offsetParent!==null)return done();   // Fehlermeldung von Guacamole zeigen
+      var cs=[].slice.call(document.querySelectorAll('.display canvas, .main canvas'));if(!cs.length)return;
+      pc.clearRect(0,0,64,40);
+      var W=Math.max.apply(null,cs.map(function(c){return c.width}))||1,H=Math.max.apply(null,cs.map(function(c){return c.height}))||1;
+      cs.forEach(function(c){try{pc.drawImage(c,0,0,c.width*64/W,c.height*40/H)}catch(e){}});
+      var d;try{d=pc.getImageData(0,0,64,40).data}catch(e){return done()}
+      var hit=0;for(var i=0;i<d.length;i+=4){if(d[i+3]>0&&(d[i]>24||d[i+1]>24||d[i+2]>24))hit++}
+      if(hit>40)setTimeout(done,600);   // ein Fenster ist sichtbar
+    },1000);
+  })()`).catch(() => {});
 }
 
 // Sperrfläche über dem Minimieren-Knopf von pds (minimiert ließe es sich nicht zurückholen)
