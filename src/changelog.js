@@ -1,0 +1,90 @@
+// Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
+// t: 'neu' | 'besser' | 'fehler'
+module.exports = [
+  { v: '1.4.0', d: '30.11.2026', items: [
+    { t: 'neu', s: 'Einstellungen neu geordnet: Themen links, Inhalte als Karten mit Schaltern' },
+    { t: 'neu', s: 'Verlauf mit allen Versionen in den Einstellungen' },
+    { t: 'neu', s: 'Nach einem Update einmal die Karte „Neu in Version …“' }
+  ] },
+  { v: '1.3.2', d: '30.11.2026', items: [
+    { t: 'besser', s: '„pds-Helfer testen“ zeigt Fehler des Dateifensters' }
+  ] },
+  { v: '1.3.1', d: '30.11.2026', items: [
+    { t: 'fehler', s: 'Zahl am Dock-Symbol nur im eingestellten Zeitraum' },
+    { t: 'besser', s: 'Zeitraum für Mitteilungen gilt immer, „nur werktags“ schließt zusätzlich Wochenende und Feiertage aus' }
+  ] },
+  { v: '1.3.0', d: '30.11.2026', items: [
+    { t: 'neu', s: 'Startcheck beim App-Start: Board laden, VCOM anmelden, pds-VM starten' }
+  ] },
+  { v: '1.2.2', d: '30.11.2026', items: [
+    { t: 'neu', s: 'Karte „Datei aus pds“ lässt sich direkt in den Finder ziehen' },
+    { t: 'fehler', s: '„Dateien“ erscheint nur noch im pds-Tab, das Symbol springt nicht mehr' }
+  ] },
+  { v: '1.2.1', d: '30.11.2026', items: [
+    { t: 'neu', s: 'Eigenes Dateifenster in der VM statt Explorer' },
+    { t: 'neu', s: 'Fortschritt beim Ablegen vom Mac als eigene Karte' },
+    { t: 'neu', s: 'VCOM: zuletzt offene Unter-Tabs beim Start wieder laden (einstellbar)' },
+    { t: 'besser', s: '„Dateien“ hängt direkt am pds-Reiter' },
+    { t: 'fehler', s: 'Anmeldefenster von pds wird nicht mehr vergrößert' }
+  ] },
+  { v: '1.2.0', d: '30.11.2026', items: [
+    { t: 'neu', s: 'pds startet auf voller Größe, Ladefenster bleibt bis dahin' },
+    { t: 'neu', s: 'Menü „Dateien“ im pds-Tab' },
+    { t: 'neu', s: 'Dateien vom Mac auf den pds-Tab ziehen' },
+    { t: 'neu', s: 'Dateien aus B:\\Download landen automatisch in den Mac-Downloads' }
+  ] },
+  { v: '1.1.4', d: '30.11.2026', items: [
+    { t: 'besser', s: 'Kopfleiste im Browser-Reiter-Stil' }
+  ] },
+  { v: '1.1.3', d: '30.11.2026', items: [
+    { t: 'neu', s: 'VCOM-Unter-Tabs per Ziehen verschieben' }
+  ] },
+  { v: '1.1.2', d: '30.11.2026', items: [
+    { t: 'besser', s: 'Test-Mitteilung zeigt eine neue und eine dringende Meldung' }
+  ] },
+  { v: '1.1.1', d: '30.11.2026', items: [
+    { t: 'besser', s: 'VCOM-Links aus dem Board immer im selben Unter-Tab, der erste bleibt fürs Monitoring' }
+  ] },
+  { v: '1.1.0', d: '30.11.2026', items: [
+    { t: 'neu', s: 'VCOM mit Unter-Tabs' },
+    { t: 'neu', s: 'Eigene Mitteilungen unten rechts bei neuen und dringenden Ausfällen' },
+    { t: 'neu', s: 'Zahl der dringenden Alarme am Dock-Symbol' },
+    { t: 'fehler', s: 'Tastenkürzel funktionieren auch im pds-Tab (Cmd/Ctrl+1–3, Ctrl+Tab)' }
+  ] },
+  { v: '1.0.9', d: '30.11.2026', items: [
+    { t: 'fehler', s: 'Keine Schlüsselbund-Nachfrage mehr nach Updates' },
+    { t: 'fehler', s: 'Board wird nach dem Zurückkehren zur App neu gezeichnet' }
+  ] },
+  { v: '1.0.8', d: '30.11.2026', items: [
+    { t: 'fehler', s: 'Board erscheint beim Start zuverlässig' },
+    { t: 'fehler', s: 'pds-Hinweis bleibt während „Verbinde …“ stehen' }
+  ] },
+  { v: '1.0.7', d: '30.11.2026', items: [
+    { t: 'neu', s: '„pds wird gestartet“, bis das pds-Fenster erscheint' },
+    { t: 'neu', s: 'VCOM meldet sich automatisch an' }
+  ] },
+  { v: '1.0.6', d: '30.11.2026', items: [
+    { t: 'fehler', s: 'pds-Tab funktioniert: Erlaubnis „Lokales Netzwerk“ bleibt über Updates erhalten' }
+  ] },
+  { v: '1.0.5', d: '29.11.2026', items: [
+    { t: 'besser', s: 'Updates werden alle 30 Sekunden gesucht' },
+    { t: 'besser', s: 'Gerade gelbe Linie unter dem aktiven Tab' }
+  ] },
+  { v: '1.0.4', d: '29.11.2026', items: [
+    { t: 'neu', s: 'VCOM-Zugangsdaten in den Einstellungen, Anmeldung wird ausgefüllt' },
+    { t: 'besser', s: 'Trennstriche zwischen den Tabs' }
+  ] },
+  { v: '1.0.3', d: '29.11.2026', items: [
+    { t: 'neu', s: 'Fenstergröße und -position vom letzten Mal' }
+  ] },
+  { v: '1.0.2', d: '29.11.2026', items: [
+    { t: 'neu', s: 'Updates direkt in der App, ohne Terminal-Befehl' }
+  ] },
+  { v: '1.0.1', d: '29.11.2026', items: [
+    { t: 'besser', s: 'Grund wird angezeigt, wenn Proxmox nicht erreichbar ist' }
+  ] },
+  { v: '1.0.0', d: '29.11.2026', items: [
+    { t: 'neu', s: 'Erste Version: Board, VCOM und pds als Tabs in einer App' },
+    { t: 'neu', s: 'pds-VM startet mit der App und fährt beim Beenden herunter' }
+  ] }
+];

@@ -7,6 +7,7 @@ const cfg = require('./config');
 const pve = require('./pve');
 const updater = require('./updater');
 const notify = require('./notify');
+const changelog = require('./changelog');
 
 const IS_MAC = process.platform === 'darwin';
 const BAR_H = 44;
@@ -100,7 +101,9 @@ function createWindow() {
 // Nur beim echten Start; nach einem Update (App startet sich selbst neu) nicht
 const boot = { on: true, leaving: false, board: false, vcom: 'wait', t0: Date.now(), pwSince: 0 };
 function bootStart() {
+  prepWhatsNew();
   const u = +conf().updatedAt || 0;
+  if (whatsNew) setTimeout(showWhatsNew, u && Date.now() - u < 180000 ? 2500 : 4500);
   if (u && Date.now() - u < 180000) { cfg.save({ updatedAt: 0 }); boot.on = false; return; }
   const iv = setInterval(() => { if (!boot.on || boot.leaving) return clearInterval(iv); bootVcomProbe(); bootCheck(); }, 700);
 }
@@ -745,6 +748,11 @@ function applyBadge() {
 }
 function notifyAction(a) {
   if (!win) return;
+  if (a.key === 'whatsnew') {
+    if (a.act === 'later') return;
+    if (countdown) cancelCountdown();
+    win.show(); win.focus(); win.webContents.send('open-settings', 'hist'); return;
+  }
   if (String(a.key || '').startsWith('file:')) {            // Datei aus pds
     const p = a.key.slice(5);
     if (a.act === 'openfile') shell.openPath(p); else shell.showItemInFolder(p);
@@ -858,6 +866,27 @@ ipcMain.handle('settings-save', (_e, s) => {
   return cfg.publicView();
 });
 ipcMain.handle('test-pve', async () => { try { const st = await pve.vmStatus(); return { ok: true, msg: 'Verbindung klappt – VM ' + conf().pveVmid + ' ist ' + ({ running: 'eingeschaltet', stopped: 'ausgeschaltet', paused: 'pausiert' }[st] || st) }; } catch (e) { return { ok: false, msg: e.message }; } });
+// Verlauf und „Neu in Version …“
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+ipcMain.handle('changelog-get', () => ({ list: changelog, version: app.getVersion(), unseen: cmpVer(app.getVersion(), conf().seenVersion || '0') > 0 }));
+ipcMain.on('changelog-seen', () => cfg.save({ seenVersion: app.getVersion() }));
+let whatsNew = null;
+function prepWhatsNew() {
+  const cur = app.getVersion(), last = conf().lastVersion || '', upd = +conf().updatedAt || 0;
+  if (last !== cur) cfg.save({ lastVersion: cur });
+  if (!(last && cmpVer(cur, last) > 0) && !(!last && upd && Date.now() - upd < 180000)) return;
+  const items = changelog.filter(v => cmpVer(v.v, cur) <= 0 && (!last || cmpVer(v.v, last) > 0)).flatMap(v => v.items);
+  if (items.length) whatsNew = { cur, items };
+}
+function showWhatsNew() {
+  if (!whatsNew) return; const w = whatsNew; whatsNew = null;
+  const T = { neu: 'Neu', besser: 'Besser', fehler: 'Fehler' };
+  const lines = w.items.slice(0, 5).map(i => ({ t: i.t, tl: T[i.t] || i.t, s: i.s }));
+  if (w.items.length > 5) lines.push({ t: '', tl: '', s: `… und ${w.items.length - 5} weitere` });
+  notify.show({ key: 'whatsnew', level: 'info', head: 'Update installiert', title: 'Neu in Version ' + w.cur, lines, ttl: 45000,
+    btns: [{ a: 'verlauf', t: 'Verlauf ansehen', pri: true }, { a: 'later', t: 'OK' }] });
+}
+
 ipcMain.on('pds-files', (_e, x, y) => pdsFilesMenu(+x || 0, +y || 0));
 ipcMain.handle('test-helper', async () => {
   const r = await helperReq('status');

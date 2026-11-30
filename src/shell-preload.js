@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('pvb', {
   pdsRetry: () => ipcRenderer.send('pds-retry'),
   pdsFiles: (x, y) => ipcRenderer.send('pds-files', x, y),
   testHelper: () => ipcRenderer.invoke('test-helper'),
+  changelog: () => ipcRenderer.invoke('changelog-get'),
+  changelogSeen: () => ipcRenderer.send('changelog-seen'),
   updateInstall: () => ipcRenderer.send('update-install'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {

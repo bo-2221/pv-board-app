@@ -26,6 +26,8 @@
   .more{text-align:center;font-size:12px;color:#9fb0c4;background:#1a2c4b;border:1px solid #2d4466;border-radius:10px;padding:6px}
   .card.file{cursor:grab}
   .dg{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#9fb0c4;margin:6px 0 2px}
+  .ln{list-style:none;margin:6px 0 4px;padding:0;font-size:12.5px;color:#c3cbd6}.ln li{display:flex;gap:7px;align-items:baseline;margin:3px 0}
+  .vt{flex:none;font-size:10px;font-weight:700;border-radius:5px;padding:0 6px}.vt.neu{background:rgba(76,195,138,.18);color:#6fd6a3}.vt.besser{background:rgba(106,174,251,.18);color:#8fc2ff}.vt.fehler{background:rgba(229,83,75,.18);color:#f08a80}
 </style>
 </head>
 <body>
@@ -45,6 +47,7 @@ function render(d) {
       <div class="hd">${SUN}<span>PV-Board · <span class="lv ${c.level === 'dringend' ? 'r' : ''}">${esc(c.head)}</span></span><span class="tm" data-t="${c.at}">${ago(c.at)}</span></div>
       <div class="tt">${esc(c.title)}</div>
       ${c.sub ? `<div class="sb">${esc(c.sub)}</div>` : ''}
+      ${c.lines ? `<ul class="ln">${c.lines.map(l => `<li>${l.tl ? `<span class="vt ${esc(l.t)}">${esc(l.tl)}</span>` : ''}<span>${esc(l.s)}</span></li>`).join('')}</ul>` : ''}
       ${c.file ? '<div class="dg"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>Karte ziehen = Datei in den Finder legen</div>' : ''}
       <div class="bt">${c.btns ? c.btns.map(b => `<button class="${b.pri ? 'pri' : b.a === 'later' ? 'lat' : 'sec'}" data-a="${esc(b.a)}">${esc(b.t)}</button>`).join('') : '<button class="pri" data-a="qv">Schnellansicht</button><button class="sec" data-a="vcom">In VCOM öffnen</button><button class="lat" data-a="later">Später</button>'}</div>
     </div>`).join('');

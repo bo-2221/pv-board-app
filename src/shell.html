@@ -72,25 +72,59 @@
   .btn.pri{background:var(--sun);border-color:var(--sun);color:#1a2c4b}
   .btn.pri:hover{background:var(--sun2)}
   .btn.ghost{background:transparent;color:var(--txt);border-color:rgba(255,255,255,.25)}
-  /* Einstellungen */
-  .set{position:absolute;inset:44px 0 0 0;display:none;overflow:auto;background:var(--bg);user-select:text}
-  .set.show{display:block}
-  .wrap{max-width:760px;margin:0 auto;padding:24px 20px 60px}
-  .wrap h1{font-size:19px;margin:0 0 4px}
-  .wrap .lead{color:#5b6b80;margin:0 0 18px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
-  .card h3{margin:0 0 10px;font-size:14px}
-  .card .h{color:#5b6b80;margin:-4px 0 12px;font-size:12px}
-  .row{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px;align-items:center;margin:8px 0}
-  .row label{color:#3c4a5e}
-  input[type=text],input[type=password],input[type=number]{width:100%;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;color:var(--ink);background:#fff}
-  input:focus{outline:2px solid rgba(239,189,48,.6);border-color:var(--sun)}
-  .chk{display:flex;align-items:center;gap:8px;margin:8px 0}
+  /* Einstellungen (Seitenleiste wie in den Mac-Systemeinstellungen) */
+  .set{position:absolute;inset:44px 0 0 0;display:none;background:var(--bg);user-select:text}
+  .set.show{display:flex}
+  .snav{width:236px;flex:none;background:#fff;border-right:1px solid var(--line);padding:18px 12px;overflow:auto;user-select:none}
+  .snav h3{font-size:19px;margin:2px 10px 14px}
+  .ni{position:relative;width:100%;display:flex;align-items:center;gap:11px;padding:7px 10px;margin-bottom:2px;border:0;border-radius:9px;background:transparent;color:#3c4a5e;font:inherit;font-weight:500;text-align:left;cursor:pointer}
+  .ni:hover{background:#f1f4f8}.ni.on{background:#fdf3d4;color:var(--ink);font-weight:600}
+  .ni.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--sun)}
+  .nic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+  .nic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ndot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#c9d2dd}.ndot.ok{background:#4cc38a}.ndot.busy{background:var(--sun)}.ndot.err{background:#e5534b}
+  .nbadge{margin-left:auto;font-size:10.5px;font-weight:700;background:var(--sun);color:#1a2c4b;border-radius:999px;padding:1px 7px}
+  .snote{color:#8a97a8;font-size:11.5px;margin:18px 10px 0;line-height:1.45}
+  .smain{flex:1;overflow:auto;padding:24px 32px 0;position:relative}
+  .spage{display:none;max-width:780px}.spage.on{display:block}
+  .spage h2{font-size:20px;margin:0 0 4px}.spage .lead{color:#5b6b80;margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden}
+  .card .ch{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #eef1f4}
+  .card .ch b{font-size:13.5px}
+  .ctext{color:#5b6b80;font-size:12.5px;margin:12px 18px 2px}
+  .pill{font-size:11.5px;font-weight:600;padding:2px 10px;border-radius:999px;background:#eef1f4;color:#5b6b80}.pill:empty{display:none}
+  .pill.ok{background:#e6f6ee;color:#2e8b57}.pill.w{background:#fdf3d4;color:#8a6500}.pill.err{background:#fdecea;color:#c0392b}
+  .r{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid #f1f4f8;min-height:50px}.card .r:last-child{border-bottom:0}
+  .r>label{width:200px;flex:none;color:#3c4a5e}
+  .r .v{flex:1;min-width:0}.r .v small{display:block;color:#8a97a8;font-size:11.5px;margin-top:4px}
+  .r.sw{cursor:pointer;justify-content:space-between}.r.sw .lt{color:#3c4a5e}.r.sw .lt small{display:block;color:#8a97a8;font-size:11.5px;margin-top:2px}
+  .r.acts{gap:8px;flex-wrap:wrap}.r.acts .msg{flex-basis:100%;margin:0;min-height:0}.r.acts .msg:empty{display:none}
+  .r .unit{color:#8a97a8;margin:0 8px}.big{font-size:15px;font-weight:700}
+  input[type=text],input[type=password],input[type=number]{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 11px;font:inherit;color:var(--ink);background:#fff}
+  input.short{width:84px}
+  input:focus{outline:2px solid rgba(239,189,48,.55);border-color:var(--sun)}
+  .sw input[type=checkbox]{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:999px;background:#c9d2dd;position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
+  .sw input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+  .sw input[type=checkbox]:checked{background:#2e8b57}.sw input[type=checkbox]:checked::after{left:20px}
+  .sw input[type=checkbox]:focus{outline:none;box-shadow:0 0 0 3px rgba(239,189,48,.4)}
+  .seg{display:flex;gap:0;background:#eef1f4;border-radius:9px;padding:3px;flex:0 1 auto !important}
+  .seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+  .seg span{display:block;padding:6px 12px;border-radius:7px;color:#5b6b80;font-weight:500;white-space:nowrap}
+  .seg input:checked+span{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(26,44,75,.15)}
   .inl{display:flex;gap:8px;align-items:center}
-  .inl input{width:90px}
   .msg{font-size:12px;margin-top:8px;min-height:16px}
   .msg.ok{color:var(--green)}.msg.err{color:var(--red)}
-  .foot{display:flex;gap:8px;justify-content:flex-end;position:sticky;bottom:0;padding:12px 0;background:linear-gradient(transparent,var(--bg) 30%)}
+  .foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;position:sticky;bottom:0;padding:14px 0 18px;margin-top:6px;max-width:780px;background:linear-gradient(transparent,var(--bg) 35%)}
+  .fnote{margin-right:auto;color:#8a6500;font-size:12px;font-weight:600}
+  .foot .btn.pri:not(.dirty){background:#fff;border-color:var(--line);color:var(--ink)}
+  /* Verlauf */
+  .tl{position:relative;padding:18px 18px 6px 44px}.tl::before{content:"";position:absolute;left:24px;top:24px;bottom:20px;width:2px;background:#e3e8ef}
+  .ve{position:relative;margin-bottom:16px}.ve::before{content:"";position:absolute;left:-26px;top:4px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #b9c4d0}
+  .ve.cur::before{background:var(--sun);border-color:var(--sun)}
+  .ve .vh{display:flex;align-items:baseline;gap:9px}.ve .vh b{font-size:14px}.ve .vh span{color:#8a97a8;font-size:12px}
+  .ve .vh i{font-style:normal;font-size:11px;font-weight:700;background:#fdf3d4;color:#8a6500;border-radius:999px;padding:1px 8px}
+  .ve ul{list-style:none;margin:6px 0 0;padding:0;color:#3c4a5e}.ve li{margin:3px 0;display:flex;gap:7px;align-items:baseline}
+  .vt{flex:none;font-size:10.5px;font-weight:700;border-radius:5px;padding:0 6px}.vt.neu{background:#e6f6ee;color:#2e8b57}.vt.fehler{background:#fdecea;color:#c0392b}.vt.besser{background:#e8f0fb;color:#2f6fd6}
   .tag{font-size:11px;color:#5b6b80;margin-left:6px}
   .upd{-webkit-app-region:no-drag;height:28px;padding:0 12px;border-radius:8px;border:0;background:var(--sun);color:#1a2c4b;font:inherit;font-weight:600;cursor:pointer;margin-right:6px}
   .upd:hover{background:var(--sun2)}.upd[disabled]{opacity:.8;cursor:default}
@@ -156,82 +190,107 @@
   <div id="pBtns"></div>
 </div></div>
 
-<div class="set" id="set"><div class="wrap">
-  <h1>Einstellungen</h1>
-  <p class="lead">Passwörter werden verschlüsselt auf diesem Rechner gespeichert und nur angezeigt, ob sie gesetzt sind.</p>
+<div class="set" id="set">
+  <nav class="snav">
+    <h3>Einstellungen</h3>
+    <button class="ni" data-p="board" id="nav-board"><span class="nic" style="background:#33506f;color:#fff"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></span>Board &amp; VCOM</button>
+    <button class="ni" data-p="pds" id="nav-pds"><span class="nic" style="background:#1a2c4b;color:#fff"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span>pds &amp; VM<span class="ndot" id="navDot"></span></button>
+    <button class="ni" data-p="files" id="nav-files"><span class="nic" style="background:#2f6fd6;color:#fff"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>Dateien</button>
+    <button class="ni" data-p="notify" id="nav-notify"><span class="nic" style="background:#e5534b;color:#fff"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></span>Mitteilungen</button>
+    <button class="ni" data-p="upd" id="nav-upd"><span class="nic" style="background:#2e8b57;color:#fff"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>Updates<span class="nbadge" id="updBadge" hidden>neu</span></button>
+    <button class="ni" data-p="hist" id="nav-hist"><span class="nic" style="background:#efbd30;color:#1a2c4b"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>Verlauf<span class="nbadge" id="histBadge" hidden>neu</span></button>
+    <button class="ni" data-p="adv" id="nav-adv"><span class="nic" style="background:#7b8a9b;color:#fff"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span>Erweitert</button>
+    <p class="snote">Passwörter liegen verschlüsselt auf diesem Rechner; angezeigt wird nur, ob sie gesetzt sind.</p>
+  </nav>
+  <div class="smain">
+    <section class="spage" data-p="board">
+      <h2>Board &amp; VCOM</h2><p class="lead">Woher das Board kommt und wie VCOM sich anmeldet.</p>
+      <div class="card"><div class="ch"><b>Board</b></div>
+        <div class="r"><label>Adresse des Boards</label><div class="v"><input type="text" id="boardUrl"></div></div>
+      </div>
+      <div class="card"><div class="ch"><b>VCOM</b><span class="pill" id="vcomPill"></span></div>
+        <div class="r"><label>Startseite</label><div class="v"><input type="text" id="vcomUrl"></div></div>
+        <div class="r"><label>Benutzer</label><div class="v"><input type="text" id="vcomUser" autocomplete="off"></div></div>
+        <div class="r"><label>Passwort<span class="tag" id="hasVcom"></span></label><div class="v"><input type="password" id="vcomPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div></div>
+        <label class="r sw"><span class="lt">Automatisch anmelden<small>Nach dem Ausfüllen selbst auf „Anmelden“ klicken – höchstens einmal pro Minute</small></span><input type="checkbox" id="vcomAutoLogin"></label>
+        <div class="r"><label>Beim Start der App</label><div class="v seg">
+          <label><input type="radio" name="vcomRestore" value="last"><span>Letzte Unter-Tabs laden</span></label>
+          <label><input type="radio" name="vcomRestore" value="single"><span>Mit einem Tab beginnen</span></label></div></div>
+      </div>
+    </section>
 
-  <div class="card">
-    <h3>Board und VCOM</h3>
-    <div class="row"><label for="boardUrl">Adresse des Boards</label><input type="text" id="boardUrl"></div>
-    <div class="row"><label for="vcomUrl">VCOM-Startseite</label><input type="text" id="vcomUrl"></div>
-    <div class="row"><label for="vcomUser">VCOM-Benutzer</label><input type="text" id="vcomUser" autocomplete="off"></div>
-    <div class="row"><label for="vcomPassword">VCOM-Passwort<span class="tag" id="hasVcom"></span></label><input type="password" id="vcomPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div>
-    <label class="chk"><input type="checkbox" id="vcomAutoLogin"> nach dem Ausfüllen automatisch anmelden</label>
-    <div class="row" style="align-items:start;margin-top:12px"><label>VCOM beim Start der App</label><div>
-      <label class="chk" style="margin:0 0 6px"><input type="radio" name="vcomRestore" value="last"> zuletzt offene Unter-Tabs wieder laden</label>
-      <label class="chk" style="margin:0"><input type="radio" name="vcomRestore" value="single"> mit einem neuen Tab (VCOM-Startseite) beginnen</label></div></div>
-    <p class="h" style="margin:4px 0 0">Benutzer und Passwort werden bei der VCOM-Anmeldung eingetragen. Klappt die Anmeldung nicht, versucht es die App höchstens einmal pro Minute.</p>
+    <section class="spage" data-p="pds">
+      <h2>pds &amp; VM</h2><p class="lead">Nur zu Hause: Beim Öffnen der App startet die pds-VM, beim Beenden fährt sie nach der Wartezeit herunter.</p>
+      <div class="card"><div class="ch"><b>pds-VM auf dem Proxmox</b><span class="pill" id="pdsPill"></span></div>
+        <label class="r sw"><span class="lt">pds-Tab verwenden</span><input type="checkbox" id="pdsEnabled"></label>
+        <div class="r"><label>Proxmox-Adresse</label><div class="v"><input type="text" id="pveUrl"></div></div>
+        <div class="r"><label>Knoten</label><div class="v"><input type="text" id="pveNode"></div></div>
+        <div class="r"><label>VM-ID</label><div class="v"><input type="number" id="pveVmid"></div></div>
+        <div class="r"><label>Token-ID</label><div class="v"><input type="text" id="pveTokenId"></div></div>
+        <div class="r"><label>Token-Secret<span class="tag" id="hasPve"></span></label><div class="v"><input type="password" id="pveTokenSecret" placeholder="leer lassen = unverändert" autocomplete="off"></div></div>
+        <div class="r"><label>IP der pds-VM</label><div class="v"><input type="text" id="vmIp"></div></div>
+        <div class="r"><label>Herunterfahren nach</label><div class="v"><input type="number" id="shutdownDelayMin" min="0" max="120" class="short"><span class="unit">Minuten nach dem Beenden</span></div></div>
+        <label class="r sw"><span class="lt">pds-Links aus dem Board an pds in der VM weitergeben</span><input type="checkbox" id="pdsLinkForward"></label>
+        <div class="r acts"><button class="btn" id="tPve">Proxmox testen</button><button class="btn" id="forgetCert" title="Nur nötig, wenn Proxmox neu eingerichtet wurde">Zertifikat neu lernen</button><div class="msg" id="mPve"></div></div>
+      </div>
+      <div class="card" id="cGuac"><div class="ch"><b>Guacamole</b></div>
+        <div class="r"><label>Adresse</label><div class="v"><input type="text" id="guacUrl"></div></div>
+        <div class="r"><label>Benutzer</label><div class="v"><input type="text" id="guacUser"></div></div>
+        <div class="r"><label>Passwort<span class="tag" id="hasGuac"></span></label><div class="v"><input type="password" id="guacPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div></div>
+        <div class="r"><label>Name der Verbindung</label><div class="v"><input type="text" id="guacConnection"></div></div>
+        <div class="r acts"><button class="btn" id="tGuac">Guacamole testen</button><div class="msg" id="mGuac"></div></div>
+      </div>
+    </section>
+
+    <section class="spage" data-p="files">
+      <h2>Dateien</h2><p class="lead">Austausch zwischen Mac und pds-VM über die Board-Ablage B:.</p>
+      <div class="card"><div class="ch"><b>Vom und zum Mac</b></div>
+        <div class="r"><label>Dateien aus pds speichern in</label><div class="v"><input type="text" id="pdsFileDir" placeholder="Downloads (Standard)"><small>Was in der VM nach B:\Download kommt („An den Mac senden“), landet automatisch hier.</small></div></div>
+        <div class="r acts"><button class="btn" id="tHelper">pds-Helfer testen</button><div class="msg" id="mHelper"></div></div>
+      </div>
+    </section>
+
+    <section class="spage" data-p="notify">
+      <h2>Mitteilungen</h2><p class="lead">Eigenes Fenster unten rechts bei neuen Ausfällen, wenn PV-Board im Hintergrund ist oder ein anderer Tab offen ist.</p>
+      <div class="card"><div class="ch"><b>Wann melden</b></div>
+        <label class="r sw"><span class="lt">Mitteilungen anzeigen</span><input type="checkbox" id="nEnabled"></label>
+        <label class="r sw"><span class="lt">Neuer Ausfall<small>WR- oder Datenausfall</small></span><input type="checkbox" id="nNew"></label>
+        <label class="r sw"><span class="lt">Ausfall wird dringend</span><input type="checkbox" id="nUrgent"></label>
+      </div>
+      <div class="card"><div class="ch"><b>Ruhezeiten</b></div>
+        <div class="r"><label>Zeitraum</label><div class="v inl"><input type="text" id="nFrom" placeholder="07:00" class="short"><span class="unit">bis</span><input type="text" id="nTo" placeholder="18:00" class="short"></div></div>
+        <label class="r sw"><span class="lt">Nur werktags<small>Nicht am Wochenende und an Feiertagen (laut Board)</small></span><input type="checkbox" id="nWork"></label>
+        <div id="rowBadge"><label class="r sw"><span class="lt">Zahl der dringenden Alarme am Dock-Symbol<small>Gilt im selben Zeitraum</small></span><input type="checkbox" id="nBadge"></label></div>
+        <div class="r acts"><button class="btn" id="tNotify">Test-Mitteilung zeigen</button></div>
+      </div>
+    </section>
+
+    <section class="spage" data-p="upd">
+      <h2>Updates</h2><p class="lead">Die App lädt neue Versionen selbst von GitHub.</p>
+      <div class="card"><div class="ch"><b>Version</b><span class="pill ok" id="verPill"></span></div>
+        <div class="r"><label>Installiert</label><div class="v"><span id="curVer" class="big"></span></div></div>
+        <div class="r"><label>GitHub-Token<span class="tag" id="hasGh"></span></label><div class="v"><input type="password" id="ghToken" placeholder="leer lassen = unverändert" autocomplete="off"><small>Lese-Token für das Repository pv-board-app</small></div></div>
+        <div class="r acts"><button class="btn" id="tUpd">Jetzt nach Updates suchen</button><button class="btn" id="toHist">Verlauf ansehen</button><div class="msg" id="mUpd"></div></div>
+      </div>
+    </section>
+
+    <section class="spage" data-p="hist">
+      <h2>Verlauf</h2><p class="lead" id="histLead">Was sich in welcher Version der App geändert hat.</p>
+      <div class="card"><div class="tl" id="histList"></div></div>
+    </section>
+
+    <section class="spage" data-p="adv">
+      <h2>Erweitert</h2><p class="lead">Feineinstellungen für den pds-Tab.</p>
+      <div class="card" id="cCover"><div class="ch"><b>Minimieren in pds sperren</b></div>
+        <p class="ctext">Eine unsichtbare Fläche liegt über dem Minimieren-Knopf von pds – minimiert ließe sich pds nicht zurückholen. Zum Ausrichten sichtbar machen und Abstand von rechts, Breite und Höhe in Pixeln anpassen.</p>
+        <div class="r"><label>Abstand · Breite · Höhe</label><div class="v inl"><input type="number" id="cRight" class="short" title="Abstand von rechts"><input type="number" id="cWidth" class="short" title="Breite"><input type="number" id="cHeight" class="short" title="Höhe"></div></div>
+        <label class="r sw"><span class="lt">Sperrfläche sichtbar machen (rot)</span><input type="checkbox" id="cVisible"></label>
+      </div>
+    </section>
+
+    <div class="foot" id="sFoot"><span class="fnote" id="fNote"></span><button class="btn" id="sClose">Schließen</button><button class="btn pri" id="sSave">Speichern</button></div>
   </div>
-
-  <div class="card" id="cPds">
-    <h3>pds-Tab (VM auf dem Proxmox)</h3>
-    <p class="h">Nur zu Hause: Beim Öffnen der App wird die pds-VM gestartet, beim Beenden nach der Wartezeit heruntergefahren.</p>
-    <label class="chk"><input type="checkbox" id="pdsEnabled"> pds-Tab verwenden</label>
-    <div class="row"><label for="pveUrl">Proxmox-Adresse</label><input type="text" id="pveUrl"></div>
-    <div class="row"><label for="pveNode">Knoten</label><input type="text" id="pveNode"></div>
-    <div class="row"><label for="pveVmid">VM-ID</label><input type="number" id="pveVmid"></div>
-    <div class="row"><label for="pveTokenId">Token-ID</label><input type="text" id="pveTokenId"></div>
-    <div class="row"><label for="pveTokenSecret">Token-Secret<span class="tag" id="hasPve"></span></label><input type="password" id="pveTokenSecret" placeholder="leer lassen = unverändert" autocomplete="off"></div>
-    <div class="row"><label for="vmIp">IP der pds-VM</label><input type="text" id="vmIp"></div>
-    <div class="row"><label for="shutdownDelayMin">Herunterfahren nach (Minuten)</label><input type="number" id="shutdownDelayMin" min="0" max="120"></div>
-    <label class="chk"><input type="checkbox" id="pdsLinkForward"> pds-Links aus dem Board an pds in der VM weitergeben</label>
-    <div class="row"><label for="pdsFileDir">Dateien aus pds speichern in</label><input type="text" id="pdsFileDir" placeholder="Downloads (Standard)"></div>
-    <p class="h" style="margin:-2px 0 10px">Was du in der VM nach B:\Download legst (Menü „Dateien“ → „An den Mac senden“), landet automatisch in diesem Ordner.</p>
-    <div class="inl"><button class="btn" id="tPve">Proxmox testen</button><button class="btn" id="tHelper">pds-Helfer testen</button><button class="btn" id="forgetCert" title="Nur nötig, wenn Proxmox neu eingerichtet wurde">Zertifikat neu lernen</button></div>
-    <div class="msg" id="mPve"></div>
-  </div>
-
-  <div class="card" id="cGuac">
-    <h3>Guacamole</h3>
-    <div class="row"><label for="guacUrl">Adresse</label><input type="text" id="guacUrl"></div>
-    <div class="row"><label for="guacUser">Benutzer</label><input type="text" id="guacUser"></div>
-    <div class="row"><label for="guacPassword">Passwort<span class="tag" id="hasGuac"></span></label><input type="password" id="guacPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div>
-    <div class="row"><label for="guacConnection">Name der Verbindung</label><input type="text" id="guacConnection"></div>
-    <div class="inl"><button class="btn" id="tGuac">Guacamole testen</button></div>
-    <div class="msg" id="mGuac"></div>
-  </div>
-
-  <div class="card">
-    <h3>Mitteilungen</h3>
-    <p class="h">Eigenes Fenster unten rechts bei neuen Ausfällen, wenn PV-Board im Hintergrund ist oder ein anderer Tab offen ist.</p>
-    <label class="chk"><input type="checkbox" id="nEnabled"> Mitteilungen anzeigen</label>
-    <label class="chk"><input type="checkbox" id="nNew"> bei neuem Ausfall (WR- oder Datenausfall)</label>
-    <label class="chk"><input type="checkbox" id="nUrgent"> wenn ein Ausfall dringend wird</label>
-    <label class="chk"><input type="checkbox" id="nWork"> nur werktags (nicht am Wochenende und an Feiertagen)</label>
-    <p class="h" style="margin:-2px 0 6px">Mitteilungen und die Zahl am Dock-Symbol erscheinen nur in diesem Zeitraum.</p>
-    <div class="row"><label>Zeitraum</label><div class="inl"><input type="text" id="nFrom" placeholder="07:00"> bis <input type="text" id="nTo" placeholder="18:00"></div></div>
-    <label class="chk"><input type="checkbox" id="nBadge"> Zahl der dringenden Alarme am Dock-Symbol</label>
-    <div class="inl"><button class="btn" id="tNotify">Test-Mitteilung zeigen</button></div>
-  </div>
-
-  <div class="card">
-    <h3>Updates</h3>
-    <p class="h">Die App lädt neue Versionen selbst von GitHub. Dafür braucht sie einen Lese-Token für das Repository pv-board-app.</p>
-    <div class="row"><label>Installierte Version</label><span id="curVer"></span></div>
-    <div class="row"><label for="ghToken">GitHub-Token<span class="tag" id="hasGh"></span></label><input type="password" id="ghToken" placeholder="leer lassen = unverändert" autocomplete="off"></div>
-    <div class="inl"><button class="btn" id="tUpd">Jetzt nach Updates suchen</button></div>
-    <div class="msg" id="mUpd"></div>
-  </div>
-
-  <div class="card" id="cCover">
-    <h3>Minimieren in pds sperren</h3>
-    <p class="h">Eine unsichtbare Fläche liegt über dem Minimieren-Knopf von pds. Zum Ausrichten „sichtbar machen“ und Werte anpassen (Abstand von rechts, Breite, Höhe in Pixeln).</p>
-    <div class="inl"><input type="number" id="cRight" title="Abstand von rechts"><input type="number" id="cWidth" title="Breite"><input type="number" id="cHeight" title="Höhe"></div>
-    <label class="chk"><input type="checkbox" id="cVisible"> Sperrfläche sichtbar machen (rot)</label>
-  </div>
-
-  <div class="foot"><button class="btn" id="sClose">Schließen</button><button class="btn pri" id="sSave">Speichern</button></div>
-</div></div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -287,6 +346,14 @@ const PH = {
 
 /* Startcheck */
 let spGone = false;
+function renderSetState() {
+  const ph = st.pds?.phase || 'off', dot = $('#navDot'), pill = $('#pdsPill');
+  const busy = ['check', 'starting', 'waitrdp', 'login'].includes(ph);
+  dot.className = 'ndot ' + (ph === 'ready' ? 'ok' : busy ? 'busy' : ph === 'off' ? '' : 'err');
+  pill.textContent = !st.pdsEnabled ? 'aus' : ph === 'ready' ? 'VM bereit' : busy ? 'startet …' : ph === 'off' ? 'nicht verbunden' : 'Fehler';
+  pill.className = 'pill ' + (ph === 'ready' ? 'ok' : busy ? 'w' : ph === 'off' ? '' : 'err');
+  $('#updBadge').hidden = !st.update?.version;
+}
 function renderSplash() {
   const b = st.boot, sp = $('#splash');
   if (b === undefined) return;               // noch kein Stand vom Hauptprozess
@@ -308,7 +375,7 @@ function renderSplash() {
 }
 
 function render() {
-  renderSplash();
+  renderSplash(); renderSetState();
   document.body.classList.toggle('mac', !!st.isMac);
   $('#tabPds').hidden = !st.pdsEnabled; $('#sepPds').hidden = !st.pdsEnabled;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));
@@ -347,35 +414,61 @@ function render() {
     const btns = $('#pBtns'); btns.innerHTML = '';
     if (!p[1]) {
       const r = document.createElement('button'); r.className = 'btn pri'; r.textContent = 'Erneut versuchen'; r.onclick = () => pvb.pdsRetry(); btns.appendChild(r);
-      if (ph === 'nocfg' || ph === 'error') { const s = document.createElement('button'); s.className = 'btn ghost'; s.style.marginLeft = '8px'; s.textContent = 'Einstellungen'; s.onclick = openSet; btns.appendChild(s); }
+      if (ph === 'nocfg' || ph === 'error') { const s = document.createElement('button'); s.className = 'btn ghost'; s.style.marginLeft = '8px'; s.textContent = 'Einstellungen'; s.onclick = () => openSet('pds'); btns.appendChild(s); }
     }
   }
 }
 pvb.on('state', s => { st = s; render(); });
-pvb.on('open-settings', () => openSet());
+pvb.on('open-settings', p => openSet(typeof p === 'string' ? p : null));
 
 /* Einstellungen */
 let setOpen = false;
 const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'pdsFileDir', 'guacUrl', 'guacUser', 'guacConnection'];
-async function openSet() {
+let setPage = 'board', dirty = false;
+function showPage(p) {
+  if (!document.querySelector('.spage[data-p="' + p + '"]') || $('#nav-' + p).hidden) p = 'board';
+  setPage = p;
+  document.querySelectorAll('.spage').forEach(x => x.classList.toggle('on', x.dataset.p === p));
+  document.querySelectorAll('.ni').forEach(x => x.classList.toggle('on', x.dataset.p === p));
+  if (p === 'hist') { $('#histBadge').hidden = true; pvb.changelogSeen(); }
+  $('.smain').scrollTop = 0;
+}
+document.querySelectorAll('.ni').forEach(b => b.onclick = () => showPage(b.dataset.p));
+function setDirty(v) { dirty = v; $('#sSave').classList.toggle('dirty', v); $('#fNote').textContent = v ? 'Ungespeicherte Änderungen' : ''; }
+$('#set').addEventListener('input', e => { if (e.target.closest('.spage')) setDirty(true); });
+$('#set').addEventListener('change', e => { if (e.target.closest('.spage')) setDirty(true); });
+const VT = { neu: 'Neu', besser: 'Besser', fehler: 'Fehler' };
+async function loadHist() {
+  const h = await pvb.changelog();
+  $('#histLead').textContent = 'Was sich in welcher Version der App geändert hat. Installiert: ' + h.version;
+  $('#histList').innerHTML = h.list.map(v => `<div class="ve${v.v === h.version ? ' cur' : ''}"><div class="vh"><b>${esc(v.v)}</b><span>${esc(v.d)}</span>${v.v === h.version ? '<i>installiert</i>' : ''}</div><ul>${v.items.map(i => `<li><span class="vt ${i.t}">${VT[i.t] || i.t}</span><span>${esc(i.s)}</span></li>`).join('')}</ul></div>`).join('');
+  $('#histBadge').hidden = !h.unseen;
+}
+$('#toHist').onclick = () => showPage('hist');
+async function openSet(page) {
   const c = await pvb.getSettings();
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
   $('#pveVmid').value = c.pveVmid; $('#shutdownDelayMin').value = c.shutdownDelayMin;
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward; $('#vcomAutoLogin').checked = !!c.vcomAutoLogin;
   document.querySelectorAll('input[name=vcomRestore]').forEach(r => { r.checked = r.value === (c.vcomRestore || 'last'); });
   const n = c.notify || {}; $('#nEnabled').checked = !!n.enabled; $('#nNew').checked = !!n.newOutage; $('#nUrgent').checked = !!n.urgent; $('#nWork').checked = !!n.workdaysOnly; $('#nFrom').value = n.from || '07:00'; $('#nTo').value = n.to || '18:00'; $('#nBadge').checked = n.badge !== false;
-  $('#nBadge').closest('.chk').style.display = c.isMac ? '' : 'none';
+  $('#rowBadge').style.display = c.isMac ? '' : 'none';
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
   $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
   $('#curVer').textContent = c.version; $('#hasGh').textContent = c.has.ghToken ? '(gespeichert)' : '(fehlt)'; $('#mUpd').textContent = '';
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
   $('#cRight').value = c.minCover.right; $('#cWidth').value = c.minCover.width; $('#cHeight').value = c.minCover.height; $('#cVisible').checked = !!c.minCover.visible;
-  ['cPds', 'cGuac', 'cCover'].forEach(id => { $('#' + id).style.display = c.isMac ? '' : 'none'; });
+  ['pds', 'files', 'adv'].forEach(p => { $('#nav-' + p).hidden = !c.isMac; });
+  $('#verPill').textContent = st.update?.version ? 'Update ' + st.update.version + ' bereit' : 'aktuell'; $('#verPill').className = 'pill ' + (st.update?.version ? 'w' : 'ok');
+  $('#vcomPill').textContent = c.has.vcomPassword && c.vcomUser ? 'Zugang gespeichert' : 'Zugang fehlt'; $('#vcomPill').className = 'pill ' + (c.has.vcomPassword && c.vcomUser ? 'ok' : 'w');
+  $('#mHelper').textContent = '';
+  await loadHist();
+  setDirty(false); showPage(page || setPage);
   $('#mPve').textContent = ''; $('#mGuac').textContent = '';
   setOpen = true; $('#set').classList.add('show'); pvb.settingsOpen(true); render();
 }
-function closeSet() { setOpen = false; $('#set').classList.remove('show'); pvb.settingsOpen(false); render(); }
+function closeSet() { setDirty(false); setOpen = false; $('#set').classList.remove('show'); pvb.settingsOpen(false); render(); }
 function collect() {
   const o = {};
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
@@ -398,7 +491,7 @@ async function saveSet(extra) {
   return c;
 }
 $('#sClose').onclick = closeSet;
-$('#sSave').onclick = async () => { await saveSet(); closeSet(); };
+$('#sSave').onclick = async () => { await saveSet(); setDirty(false); closeSet(); };
 async function test(fn, out) {
   const m = $(out); m.className = 'msg'; m.textContent = 'Wird geprüft …';
   await saveSet();
@@ -407,7 +500,7 @@ async function test(fn, out) {
 }
 $('#tPve').onclick = () => test(pvb.testPve, '#mPve');
 $('#tGuac').onclick = () => test(pvb.testGuac, '#mGuac');
-$('#tHelper').onclick = () => test(pvb.testHelper, '#mPve');
+$('#tHelper').onclick = () => test(pvb.testHelper, '#mHelper');
 $('#tUpd').onclick = () => test(pvb.updateCheck, '#mUpd');
 $('#tNotify').onclick = () => pvb.notifyTest();
 $('#forgetCert').onclick = async () => { await saveSet({ forgetCert: true }); const m = $('#mPve'); m.className = 'msg ok'; m.textContent = 'Zertifikat wird beim nächsten Kontakt neu gelernt.'; };
