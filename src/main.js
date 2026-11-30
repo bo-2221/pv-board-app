@@ -695,10 +695,12 @@ async function shutdownAndQuit() {
 /* ---------------- Alarme aus dem Board: eigene Mitteilungen und Zahl am Dock-Symbol ---------------- */
 let almKnown = null;           // Map Alarm-ID → true (nach erster Meldung)
 const almStageOf = new Map();  // Gruppe → Stufe
-let almUrgent = 0;
+let almUrgent = 0, almOffDay = false;
+setInterval(() => applyBadge(), 60000);          // Zeitraum für die Dock-Zahl auch ohne neue Meldung beachten
 ipcMain.on('board-alarms', (_e, d) => {
   const L = Array.isArray(d?.list) ? d.list : [];
   almUrgent = L.filter(g => g.stage === 'pflicht').length;
+  almOffDay = !!d?.offDay;
   applyBadge();
   const first = !almKnown;
   if (first) almKnown = new Map();
@@ -729,17 +731,17 @@ ipcMain.on('board-alarms', (_e, d) => {
     });
   }
 });
+// Zeitraum gilt immer; „nur werktags“ schließt zusätzlich Wochenende und Feiertage (laut Board) aus
 function quietOk(n, offDay) {
-  if (!n.workdaysOnly) return true;
-  if (offDay) return false;
   const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  if (n.workdaysOnly && (offDay || d.getDay() === 0 || d.getDay() === 6)) return false;
   const p = s => { const [h, mi] = String(s || '').split(':').map(x => +x || 0); return h * 60 + mi; };
   return m >= p(n.from || '07:00') && m < p(n.to || '18:00');
 }
 function applyBadge() {
   if (!IS_MAC || countdown) return;
   const n = conf().notify || {};
-  app.dock.setBadge(n.badge !== false && almUrgent > 0 ? String(almUrgent) : '');
+  app.dock.setBadge(n.badge !== false && almUrgent > 0 && quietOk(n, almOffDay) ? String(almUrgent) : '');
 }
 function notifyAction(a) {
   if (!win) return;
