@@ -211,11 +211,12 @@ function render() {
   const sub = $('#sub'), showSub = st.active === 'vcom' && !setOpen && (st.vcomTabs || []).length;
   sub.classList.toggle('show', !!showSub);
   if (showSub) {
+    const BI = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none;opacity:.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
     const XI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     const key = JSON.stringify(st.vcomTabs);
     if (sub.dataset.k !== key) {
       sub.dataset.k = key;
-      sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" data-vt="${t.id}" title="${esc(t.title)}"><span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
+      sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" data-vt="${t.id}" title="${esc(t.title)}${t.board ? ' – Links aus dem Board öffnen hier' : ''}">${t.board ? BI : ''}<span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
         '<button class="sadd" id="vAdd" title="Neuer VCOM-Tab (Cmd+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>';
       sub.querySelector('.st.on')?.scrollIntoView({ inline: 'nearest' });
     }

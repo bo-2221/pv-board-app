@@ -172,7 +172,7 @@ function sendState() {
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
     pds: { phase: pds.phase, msg: pds.msg, secs: pds.secs },
-    vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive })),
+    vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err }
   });
 }
@@ -183,13 +183,13 @@ const sysId = u => (/systemId\/(\d+)/i.exec(u || '') || [])[1] || '';
 let saveVT = null;
 function saveVcomTabs() {
   clearTimeout(saveVT);
-  saveVT = setTimeout(() => cfg.save({ vcomTabs: vcomTabs.map(t => ({ url: t.url, title: t.title })), vcomActiveIdx: Math.max(0, vcomTabs.findIndex(t => t.id === vcomActive)) }), 500);
+  saveVT = setTimeout(() => cfg.save({ vcomTabs: vcomTabs.map(t => ({ url: t.url, title: t.title, board: !!t.board })), vcomActiveIdx: Math.max(0, vcomTabs.findIndex(t => t.id === vcomActive)) }), 500);
 }
 function vcomLoadTab(t) { if (!t.view) { t.view = makeView('vcom', t); t.view.webContents.loadURL(t.url || conf().vcomUrl); } }
 function ensureVcom() {
   if (!vcomTabs.length) {
     const saved = (conf().vcomTabs || []).filter(x => x && x.url);
-    for (const s of saved.slice(0, 12)) vcomTabs.push({ id: ++vcomSeq, view: null, url: s.url, title: s.title || 'VCOM' });
+    for (const s of saved.slice(0, 12)) vcomTabs.push({ id: ++vcomSeq, view: null, url: s.url, title: s.title || 'VCOM', board: !!s.board });
     if (!vcomTabs.length) vcomTabs.push({ id: ++vcomSeq, view: null, url: conf().vcomUrl, title: 'VCOM' });
     vcomActive = (vcomTabs[Math.min(+conf().vcomActiveIdx || 0, vcomTabs.length - 1)] || vcomTabs[0]).id;
   }
@@ -266,13 +266,15 @@ function navGuard(from, e, url) {
   if (from === 'board' && isVcom(u)) { e.preventDefault(); openInVcom(u.href); }
 }
 
-// VCOM-Link aus dem Board: gleiche Anlage schon offen → diesen Unter-Tab nehmen, sonst neuer Unter-Tab
+// VCOM-Link aus dem Board: immer im selben Unter-Tab „aus dem Board“ – der erste Unter-Tab (Monitoring) bleibt unangetastet
 function openInVcom(url) {
   ensureVcom();
-  const id = sysId(url);
-  let t = id ? vcomTabs.find(x => sysId(x.view ? x.view.webContents.getURL() : x.url) === id) : null;
-  if (!t) { const cur = vcomTab(vcomActive); const curUrl = cur?.view ? cur.view.webContents.getURL() : cur?.url; if (cur && !sysId(curUrl)) t = cur; }   // Start-Tab ohne Anlage wiederverwenden
-  if (!t) return vcomNew(url);
+  let t = vcomTabs.find(x => x.board);
+  if (!t) {
+    t = { id: ++vcomSeq, view: null, url, title: 'VCOM', board: true };
+    vcomTabs.splice(1, 0, t);                                     // gleich hinter den Monitoring-Tab
+    if (vcomTabs.length > 12) { const old = vcomTabs.find(x => x !== t && x !== vcomTabs[0]); if (old) vcomClose(old.id, true); }
+  }
   vcomActive = t.id; vcomLoadTab(t);
   if ((t.view.webContents.getURL() || '') !== url) t.view.webContents.loadURL(url);
   saveVcomTabs(); showTab('vcom');
