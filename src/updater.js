@@ -72,6 +72,15 @@ async function check() {
   return { version: String(rel.tag_name).replace(/^v/, ''), rel };
 }
 
+// Release einer bestimmten Version holen (für „Zu dieser Version zurück“)
+async function release(version) {
+  const token = cfg.getSecret('ghToken');
+  if (!token) throw new Error('Für ältere Versionen wird der GitHub-Token gebraucht (Einstellungen → Updates)');
+  const rel = await ghGet(`https://api.github.com/repos/${REPO}/releases/tags/v${version}`, { token });
+  if (!rel?.tag_name || !pickAsset(rel)) throw new Error('Version ' + version + ' ist auf GitHub nicht (mehr) vorhanden');
+  return rel;
+}
+
 const sh = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 // lädt herunter, ersetzt die App nach dem Beenden und startet sie neu; ruft quit() auf
@@ -101,4 +110,4 @@ async function install(rel, onProgress, quit) {
   quit();
 }
 
-module.exports = { check, install, cmpVer };
+module.exports = { check, install, release, cmpVer };

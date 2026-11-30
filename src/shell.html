@@ -117,6 +117,8 @@
   .foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;position:sticky;bottom:0;padding:14px 0 18px;margin-top:6px;max-width:780px;background:linear-gradient(transparent,var(--bg) 35%)}
   .fnote{margin-right:auto;color:#8a6500;font-size:12px;font-weight:600}
   .foot .btn.pri:not(.dirty){background:#fff;border-color:var(--line);color:var(--ink)}
+  .ve .rb{margin-left:auto;height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--line);background:#fff;color:#3c4a5e;font:inherit;font-size:12px;font-weight:600;cursor:pointer;opacity:0;transition:opacity .15s}
+  .ve:hover .rb,.ve .rb:focus,.ve .rb:disabled{opacity:1}.ve .rb:hover{border-color:var(--sun);background:#fdf3d4}.ve .rb:disabled{cursor:default;opacity:.7}
   /* Verlauf */
   .tl{position:relative;padding:18px 18px 6px 44px}.tl::before{content:"";position:absolute;left:24px;top:24px;bottom:20px;width:2px;background:#e3e8ef}
   .ve{position:relative;margin-bottom:16px}.ve::before{content:"";position:absolute;left:-26px;top:4px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #b9c4d0}
@@ -445,10 +447,18 @@ const VT = { neu: 'Neu', besser: 'Besser', fehler: 'Fehler' };
 async function loadHist() {
   const h = await pvb.changelog();
   $('#histLead').textContent = 'Was sich in welcher Version der App geändert hat. Installiert: ' + h.version;
-  $('#histList').innerHTML = h.list.map(v => `<div class="ve${v.v === h.version ? ' cur' : ''}"><div class="vh"><b>${esc(v.v)}</b><span>${esc(v.d)}</span>${v.v === h.version ? '<i>installiert</i>' : ''}</div><ul>${v.items.map(i => `<li><span class="vt ${i.t}">${VT[i.t] || i.t}</span><span>${esc(i.s)}</span></li>`).join('')}</ul></div>`).join('');
+  const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  const can = v => h.canRollback && cmp(v, h.version) < 0 && cmp(v, h.min) >= 0;
+  $('#histList').innerHTML = h.list.map(v => `<div class="ve${v.v === h.version ? ' cur' : ''}${cmp(v.v, h.version) > 0 ? ' future' : ''}"><div class="vh"><b>${esc(v.v)}</b><span>${esc(v.d)}</span>${v.v === h.version ? '<i>installiert</i>' : ''}${can(v.v) ? `<button class="rb" data-v="${esc(v.v)}" title="Diese Version installieren – z. B. wenn in der neuen etwas nicht funktioniert">Zu dieser Version zurück</button>` : ''}</div><ul>${v.items.map(i => `<li><span class="vt ${i.t}">${VT[i.t] || i.t}</span><span>${esc(i.s)}</span></li>`).join('')}</ul></div>`).join('');
   $('#histBadge').hidden = !h.unseen;
 }
 $('#toHist').onclick = () => showPage('hist');
+$('#histList').addEventListener('click', async e => {
+  const b = e.target.closest('.rb'); if (!b) return;
+  b.disabled = true; const t = b.textContent; b.textContent = 'Wird geladen …';
+  const r = await pvb.rollback(b.dataset.v);
+  if (!r.ok) { b.disabled = false; b.textContent = t; if (r.msg) { $('#histLead').textContent = r.msg; } }
+});
 $('#tLog').onclick = () => pvb.openLog();
 async function openSet(page) {
   const c = await pvb.getSettings();

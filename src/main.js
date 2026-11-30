@@ -883,12 +883,33 @@ ipcMain.handle('settings-save', (_e, s) => {
 ipcMain.handle('test-pve', async () => { try { const st = await pve.vmStatus(); return { ok: true, msg: 'Verbindung klappt – VM ' + conf().pveVmid + ' ist ' + ({ running: 'eingeschaltet', stopped: 'ausgeschaltet', paused: 'pausiert' }[st] || st) }; } catch (e) { return { ok: false, msg: e.message }; } });
 // Verlauf und „Neu in Version …“
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
-ipcMain.handle('changelog-get', () => ({ list: changelog, version: app.getVersion(), unseen: cmpVer(app.getVersion(), conf().seenVersion || '0') > 0 }));
+ipcMain.handle('changelog-get', () => ({ list: changelog, version: app.getVersion(), unseen: cmpVer(app.getVersion(), conf().seenVersion || '0') > 0, min: ROLLBACK_MIN, canRollback: !!cfg.getSecret('ghToken') }));
+// Zu einer älteren Version zurück (über den Verlauf). Ältere als 1.1.0 nicht: davor lagen die Passwörter anders.
+const ROLLBACK_MIN = '1.1.0';
+ipcMain.handle('rollback', async (_e, version) => {
+  version = String(version || '');
+  if (!/^\d+\.\d+\.\d+$/.test(version) || cmpVer(version, ROLLBACK_MIN) < 0 || cmpVer(version, app.getVersion()) >= 0) return { ok: false, msg: 'Diese Version kann nicht installiert werden.' };
+  if (upd.busy) return { ok: false, msg: 'Es läuft schon ein Update.' };
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: 'Ältere Version', message: `Zu Version ${version} zurückkehren?`,
+    detail: `PV-Board lädt Version ${version} und startet neu. Die pds-VM bleibt an, Einstellungen und Passwörter bleiben erhalten.\n\nDanach bietet der gelbe Knopf oben wieder die neueste Version an – du kannst also jederzeit zurück nach vorne.`,
+    buttons: [`Version ${version} installieren`, 'Abbrechen'], defaultId: 1, cancelId: 1, noLink: true
+  });
+  if (r.response !== 0) return { ok: false, msg: '' };
+  let rel; try { rel = await updater.release(version); } catch (e) { return { ok: false, msg: e.message }; }
+  log('Zurück zu Version', version);
+  upd.busy = true; upd.pct = 0; upd.err = ''; upd.version = version; sendState();
+  cfg.save({ updatedAt: Date.now(), heldVersion: version });
+  try { await updater.install(rel, p => { upd.pct = p; sendState(); }, () => { quitting = true; app.quit(); }); }
+  catch (e) { upd.busy = false; upd.err = e.message; upd.version = ''; sendState(); return { ok: false, msg: e.message }; }
+  return { ok: true, msg: '' };
+});
 ipcMain.on('changelog-seen', () => cfg.save({ seenVersion: app.getVersion() }));
 let whatsNew = null;
 function prepWhatsNew() {
   const cur = app.getVersion(), last = conf().lastVersion || '', upd = +conf().updatedAt || 0;
   if (last !== cur) cfg.save({ lastVersion: cur });
+  if (conf().heldVersion) { cfg.save({ heldVersion: '' }); return; }      // nach „Zurück zu Version …“ keine Neu-Karte
   if (!(last && cmpVer(cur, last) > 0) && !(!last && upd && Date.now() - upd < 180000)) return;
   const items = changelog.filter(v => cmpVer(v.v, cur) <= 0 && (!last || cmpVer(v.v, last) > 0)).flatMap(v => v.items);
   if (items.length) whatsNew = { cur, items };

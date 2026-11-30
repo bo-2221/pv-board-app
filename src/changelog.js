@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.4.2', d: '01.12.2026', items: [
+    { t: 'neu', s: 'Im Verlauf zu einer älteren Version zurückkehren (Maus über die Version → „Zu dieser Version zurück“)' }
+  ] },
   { v: '1.4.1', d: '01.12.2026', items: [
     { t: 'neu', s: 'Fehlerprotokoll (Einstellungen → Erweitert → Protokoll öffnen)' },
     { t: 'fehler', s: 'App verschwand kurz nach dem Start, wenn gleich eine Mitteilung kam (z. B. „Neu in Version …“)' },
