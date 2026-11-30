@@ -63,7 +63,9 @@ function createWindow() {
     const s = conf().winState;
     if (s?.fullscreen) win.setFullScreen(true); else if (s?.maximized) win.maximize();
     win.show();
+    setTimeout(repaint, 60); setTimeout(repaint, 600);   // Ansichten, die im noch unsichtbaren Fenster geladen wurden, neu zeichnen
   });
+  win.on('show', () => setTimeout(repaint, 60));
   win.on('resize', () => { layout(); saveWinState(); });
   win.on('move', saveWinState);
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { layout(); saveWinState(); });
@@ -90,6 +92,15 @@ function makeView(id) {
   wc.setWindowOpenHandler(d => openHandler(id, d));
   wc.on('will-navigate', (e, url) => navGuard(id, e, url));
   wc.on('context-menu', (_e, p) => contextMenu(wc, p));
+  if (id === 'board' || id === 'vcom') {   // Laden fehlgeschlagen (z. B. Netz beim App-Start noch nicht bereit): selbst erneut versuchen
+    let tries = 0;
+    wc.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+      if (!isMain || code === -3 || tries >= 15) return;
+      tries++;
+      setTimeout(() => { if (!wc.isDestroyed()) wc.loadURL(url || (id === 'board' ? conf().boardUrl : conf().vcomUrl)); }, Math.min(2000 * tries, 10000));
+    });
+    wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); });
+  }
   if (id === 'vcom') {
     wc.on('did-finish-load', vcomFill);
     wc.on('did-navigate-in-page', vcomFill);
@@ -100,6 +111,11 @@ function makeView(id) {
     wc.on('did-navigate-in-page', injectCover);
   }
   return v;
+}
+
+function repaint() {
+  layout();
+  for (const v of Object.values(views)) { try { if (v.getVisible?.()) v.webContents.invalidate(); } catch (e) {} }
 }
 
 function layout() {
@@ -295,7 +311,8 @@ function injectWait() {
     var done=function(){clearInterval(iv);o.remove()};
     var iv=setInterval(function(){
       if(Date.now()-t0>180000)return done();
-      var n=document.querySelector('.notification, .client-status-modal .notification');if(n&&n.offsetParent!==null)return done();   // Fehlermeldung von Guacamole zeigen
+      var ns=[].slice.call(document.querySelectorAll('.notification')).filter(function(n){return n.offsetParent!==null});
+      if(ns.some(function(n){return /error/i.test(n.className)||n.querySelector('button')||/fehler|getrennt|beendet|neuverbindung|error|disconnect/i.test(n.textContent||'')}))return done();   // nur echte Fehlermeldungen von Guacamole zeigen, nicht „Verbinde …“
       var cs=[].slice.call(document.querySelectorAll('.display canvas, .main canvas'));if(!cs.length)return;
       pc.clearRect(0,0,64,40);
       var W=Math.max.apply(null,cs.map(function(c){return c.width}))||1,H=Math.max.apply(null,cs.map(function(c){return c.height}))||1;
