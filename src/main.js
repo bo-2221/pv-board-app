@@ -585,7 +585,10 @@ ipcMain.on('tab', (_e, id) => showTab(id));
 ipcMain.on('vcom-select', (_e, id) => vcomSelect(+id));
 ipcMain.on('vcom-close', (_e, id) => vcomClose(+id));
 ipcMain.on('vcom-new', () => vcomNew());
-ipcMain.on('notify-test', () => notify.show({ key: 'test', level: 'dringend', head: 'Dringend', title: 'WR-Ausfall · Testanlage', sub: 'So sehen Mitteilungen aus – „Später“ schließt sie' }));
+ipcMain.on('notify-test', () => {
+  notify.show({ key: 'test-neu', level: 'beobachten', head: 'Neuer Ausfall', title: 'String-Ausfall · Testanlage Nord', sub: 'Beispiel: neue Meldung zum Beobachten' });
+  setTimeout(() => notify.show({ key: 'test-dringend', level: 'dringend', head: 'Jetzt dringend', title: 'WR-Ausfall · Testanlage Süd', sub: 'Beispiel: Meldung ist jetzt Pflicht – „Später“ schließt sie' }), 700);
+});
 ipcMain.on('action', (_e, a) => action(a));
 ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });
 ipcMain.on('pds-retry', () => pdsBoot());
