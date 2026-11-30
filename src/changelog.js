@@ -1,6 +1,12 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.4.1', d: '01.12.2026', items: [
+    { t: 'neu', s: 'Fehlerprotokoll (Einstellungen → Erweitert → Protokoll öffnen)' },
+    { t: 'fehler', s: 'App verschwand kurz nach dem Start, wenn gleich eine Mitteilung kam (z. B. „Neu in Version …“)' },
+    { t: 'fehler', s: 'Ein Fehler in der App beendet sie nicht mehr, er wird ins Protokoll geschrieben' },
+    { t: 'besser', s: 'Dateifenster in der VM mit runden Ecken und verstellbarer Ortsleiste (neue pvb-dateien.ps1)' }
+  ] },
   { v: '1.4.0', d: '30.11.2026', items: [
     { t: 'neu', s: 'Einstellungen neu geordnet: Themen links, Inhalte als Karten mit Schaltern' },
     { t: 'neu', s: 'Verlauf mit allen Versionen in den Einstellungen' },

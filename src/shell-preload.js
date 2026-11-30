@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('pvb', {
   testHelper: () => ipcRenderer.invoke('test-helper'),
   changelog: () => ipcRenderer.invoke('changelog-get'),
   changelogSeen: () => ipcRenderer.send('changelog-seen'),
+  openLog: () => ipcRenderer.send('open-log'),
   updateInstall: () => ipcRenderer.send('update-install'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {

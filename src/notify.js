@@ -14,7 +14,8 @@ function ensureWin() {
     webPreferences: { preload: path.join(__dirname, 'notify-preload.js'), contextIsolation: true, sandbox: true }
   });
   nwin.setAlwaysOnTop(true, 'floating');
-  try { nwin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (e) {}
+  // skipTransformProcessType: sonst versteckt macOS kurz die ganze App (Fenster und Dock-Symbol weg)
+  try { nwin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); } catch (e) {}
   nwin.loadFile(path.join(__dirname, 'notify.html'));
   nwin.webContents.on('did-finish-load', push);
   nwin.on('closed', () => { nwin = null; });

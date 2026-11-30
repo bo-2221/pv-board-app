@@ -18,6 +18,21 @@ app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').repl
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
+// Protokoll für Fehler (Mac: ~/Library/Logs/PV-Board/pv-board.log) – ein Fehler soll die App nicht beenden
+const logFile = () => { try { return path.join(app.getPath('logs'), 'pv-board.log'); } catch (e) { return path.join(app.getPath('userData'), 'pv-board.log'); } };
+function log(...a) {
+  try {
+    const f = logFile(); fs.mkdirSync(path.dirname(f), { recursive: true });
+    try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f + '.alt'); } catch (e) {}
+    fs.appendFileSync(f, new Date().toISOString() + ' ' + a.map(x => x instanceof Error ? (x.stack || x.message) : typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+  } catch (e) {}
+}
+process.on('uncaughtException', e => log('Fehler:', e));
+process.on('unhandledRejection', e => log('Fehler (Promise):', e));
+app.on('render-process-gone', (_e, wc, d) => log('Ansicht beendet:', d && d.reason, wc && !wc.isDestroyed() ? wc.getURL() : ''));
+app.on('child-process-gone', (_e, d) => log('Hilfsprozess beendet:', d && d.type, d && d.reason));
+app.on('ready', () => log('Start', app.getVersion()));
+
 // Mac: Cookies nicht mit dem Schlüsselbund verschlüsseln – sonst fragt macOS nach jedem Update nach dem Schlüsselbund-Passwort
 // (die App ist nur ad-hoc signiert, macOS erkennt jede neue Version als fremd). Passwörter liegen separat im Schlüsselbund (config.js).
 if (IS_MAC) app.commandLine.appendSwitch('use-mock-keychain');
@@ -887,6 +902,7 @@ function showWhatsNew() {
     btns: [{ a: 'verlauf', t: 'Verlauf ansehen', pri: true }, { a: 'later', t: 'OK' }] });
 }
 
+ipcMain.on('open-log', () => { const f = logFile(); if (!fs.existsSync(f)) log('Protokoll angelegt'); shell.openPath(f); });
 ipcMain.on('pds-files', (_e, x, y) => pdsFilesMenu(+x || 0, +y || 0));
 ipcMain.handle('test-helper', async () => {
   const r = await helperReq('status');

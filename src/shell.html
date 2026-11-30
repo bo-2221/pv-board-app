@@ -280,7 +280,11 @@
     </section>
 
     <section class="spage" data-p="adv">
-      <h2>Erweitert</h2><p class="lead">Feineinstellungen für den pds-Tab.</p>
+      <h2>Erweitert</h2><p class="lead">Feineinstellungen und Fehlersuche.</p>
+      <div class="card"><div class="ch"><b>Protokoll</b></div>
+        <p class="ctext">Fehler der App werden hier mitgeschrieben – hilfreich, wenn etwas abstürzt oder hängt.</p>
+        <div class="r acts"><button class="btn" id="tLog">Protokoll öffnen</button></div>
+      </div>
       <div class="card" id="cCover"><div class="ch"><b>Minimieren in pds sperren</b></div>
         <p class="ctext">Eine unsichtbare Fläche liegt über dem Minimieren-Knopf von pds – minimiert ließe sich pds nicht zurückholen. Zum Ausrichten sichtbar machen und Abstand von rechts, Breite und Höhe in Pixeln anpassen.</p>
         <div class="r"><label>Abstand · Breite · Höhe</label><div class="v inl"><input type="number" id="cRight" class="short" title="Abstand von rechts"><input type="number" id="cWidth" class="short" title="Breite"><input type="number" id="cHeight" class="short" title="Höhe"></div></div>
@@ -445,6 +449,7 @@ async function loadHist() {
   $('#histBadge').hidden = !h.unseen;
 }
 $('#toHist').onclick = () => showPage('hist');
+$('#tLog').onclick = () => pvb.openLog();
 async function openSet(page) {
   const c = await pvb.getSettings();
   F.forEach(k => { $('#' + k).value = c[k] ?? ''; });
@@ -459,7 +464,7 @@ async function openSet(page) {
   $('#hasPve').textContent = c.has.pveTokenSecret ? '(gespeichert)' : '(fehlt)';
   $('#hasGuac').textContent = c.has.guacPassword ? '(gespeichert)' : '(fehlt)';
   $('#cRight').value = c.minCover.right; $('#cWidth').value = c.minCover.width; $('#cHeight').value = c.minCover.height; $('#cVisible').checked = !!c.minCover.visible;
-  ['pds', 'files', 'adv'].forEach(p => { $('#nav-' + p).hidden = !c.isMac; });
+  ['pds', 'files'].forEach(p => { $('#nav-' + p).hidden = !c.isMac; }); $('#cCover').style.display = c.isMac ? '' : 'none';
   $('#verPill').textContent = st.update?.version ? 'Update ' + st.update.version + ' bereit' : 'aktuell'; $('#verPill').className = 'pill ' + (st.update?.version ? 'w' : 'ok');
   $('#vcomPill').textContent = c.has.vcomPassword && c.vcomUser ? 'Zugang gespeichert' : 'Zugang fehlt'; $('#vcomPill').className = 'pill ' + (c.has.vcomPassword && c.vcomUser ? 'ok' : 'w');
   $('#mHelper').textContent = '';
