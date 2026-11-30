@@ -1,5 +1,5 @@
 // PV-Board – Desktop-App mit Tabs: Board · VCOM · pds
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor, screen } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, Menu, session, net, powerMonitor, screen, nativeImage } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -593,6 +593,13 @@ function freeName(dir, name) {
   return p;
 }
 let dlInstalled = false;
+const dragIcons = new Map();
+function dragIcon(p) {
+  const img = dragIcons.get(p); if (img) return img;
+  const b = Buffer.alloc(32 * 32 * 4);                         // Notlösung: gelbes Quadrat (startDrag braucht ein Bild)
+  for (let i = 0; i < b.length; i += 4) { b[i] = 0x1c; b[i + 1] = 0xaa; b[i + 2] = 0xf0; b[i + 3] = 0xff; }
+  return nativeImage.createFromBitmap(b, { width: 32, height: 32 });
+}
 function installPdsDownloads() {
   if (dlInstalled) return; dlInstalled = true;
   session.fromPartition('persist:pds').on('will-download', (_e, item) => {
@@ -602,8 +609,9 @@ function installPdsDownloads() {
     item.setSavePath(p);
     item.once('done', (_e2, state) => {
       if (state !== 'completed') return pdsNote('Datei aus pds konnte nicht gespeichert werden: ' + path.basename(p), 10000);
+      app.getFileIcon(p, { size: 'normal' }).then(img => { if (img && !img.isEmpty()) dragIcons.set(p, img); }).catch(() => {});
       notify.show({
-        key: 'file:' + p, level: 'info', head: 'Datei aus pds', title: path.basename(p),
+        key: 'file:' + p, file: p, level: 'info', head: 'Datei aus pds', title: path.basename(p),
         sub: 'Gespeichert in ' + dir.replace(app.getPath('home'), '~'), ttl: 25000,
         btns: [{ a: 'finder', t: 'Im Finder zeigen', pri: true }, { a: 'openfile', t: 'Öffnen' }, { a: 'later', t: 'OK' }]
       });
@@ -834,7 +842,7 @@ app.whenReady().then(() => {
   installBoardProtocol();
   buildMenu();
   createWindow();
-  notify.init({ getWin: () => win, onAction: notifyAction, conf });
+  notify.init({ getWin: () => win, onAction: notifyAction, conf, dragIcon });
   setTimeout(() => updateCheck(false), 3000);
   setInterval(() => updateCheck(false), 30 * 1000);   // alle 30 s – wie beim Board erscheint ein neues Update nach wenigen Sekunden
   win.on('focus', () => { if (Date.now() - lastCheck > 30 * 60000) updateCheck(false); });

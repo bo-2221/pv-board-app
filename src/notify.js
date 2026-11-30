@@ -61,6 +61,10 @@ function init(c) {
     remove(id);
     if (card && act !== 'later') ctx.onAction({ act, key: card.key });
   });
+  ipcMain.on('notify-drag', (e, id) => {           // Datei-Karte in den Finder ziehen
+    const card = cards.find(x => x.id === id);
+    if (card && card.file && ctx.dragIcon) { try { e.sender.startDrag({ file: card.file, icon: ctx.dragIcon(card.file) }); } catch (x) {} }
+  });
   ipcMain.on('notify-size', (_e, h) => { lastH = Math.ceil(+h || 0); if (nwin && nwin.isVisible()) place(lastH); });
   ipcMain.on('notify-hover', (_e, on) => { hover = on; if (!on) cards.forEach(c => { c.at = Math.max(c.at, Date.now() - c.ttl + 8000); }); });
 }

@@ -24,6 +24,8 @@
   .x{position:absolute;top:8px;right:8px;width:20px;height:20px;border:0;background:transparent;color:#9fb0c4;padding:0;display:grid;place-items:center}
   .x:hover{color:#fff}
   .more{text-align:center;font-size:12px;color:#9fb0c4;background:#1a2c4b;border:1px solid #2d4466;border-radius:10px;padding:6px}
+  .card.file{cursor:grab}
+  .dg{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#9fb0c4;margin:6px 0 2px}
 </style>
 </head>
 <body>
@@ -38,16 +40,21 @@ function ago(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ?
 function render(d) {
   cards = d.cards || [];
   wrap.innerHTML = (d.more ? `<div class="more">${d.more} weitere Mitteilung${d.more === 1 ? '' : 'en'}</div>` : '') + cards.map(c => `
-    <div class="card" data-id="${c.id}">
+    <div class="card${c.file ? ' file' : ''}" data-id="${c.id}"${c.file ? ' draggable="true" title="In den Finder, aufs Schreibtisch oder in eine Mail ziehen"' : ''}>
       <button class="x" data-a="later" title="Schließen">${X}</button>
       <div class="hd">${SUN}<span>PV-Board · <span class="lv ${c.level === 'dringend' ? 'r' : ''}">${esc(c.head)}</span></span><span class="tm" data-t="${c.at}">${ago(c.at)}</span></div>
       <div class="tt">${esc(c.title)}</div>
       ${c.sub ? `<div class="sb">${esc(c.sub)}</div>` : ''}
+      ${c.file ? '<div class="dg"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>Karte ziehen = Datei in den Finder legen</div>' : ''}
       <div class="bt">${c.btns ? c.btns.map(b => `<button class="${b.pri ? 'pri' : b.a === 'later' ? 'lat' : 'sec'}" data-a="${esc(b.a)}">${esc(b.t)}</button>`).join('') : '<button class="pri" data-a="qv">Schnellansicht</button><button class="sec" data-a="vcom">In VCOM öffnen</button><button class="lat" data-a="later">Später</button>'}</div>
     </div>`).join('');
   size();
 }
 function size() { requestAnimationFrame(() => pvbNotify.size(wrap.getBoundingClientRect().height + 4)); }
+wrap.addEventListener('dragstart', e => {
+  const card = e.target.closest('.card.file'); if (!card) return;
+  e.preventDefault(); pvbNotify.drag(+card.dataset.id);
+});
 wrap.addEventListener('click', e => {
   const card = e.target.closest('.card'); if (!card) return;
   const b = e.target.closest('[data-a]');
