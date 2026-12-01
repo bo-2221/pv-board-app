@@ -214,7 +214,7 @@ public static class PvbDock {
     uint dummy; IntPtr fg = GetForegroundWindow();
     uint fgT = GetWindowThreadProcessId(fg, out dummy), tgT = GetWindowThreadProcessId(h, out dummy), me = GetCurrentThreadId();
     AttachThreadInput(me, fgT, true); AttachThreadInput(me, tgT, true);
-    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    if (fg != h) { keybd_event(0x87, 0, 0, UIntPtr.Zero); keybd_event(0x87, 0, 2, UIntPtr.Zero); }   // F24: hebt die Vordergrund-Sperre auf, ohne wie Alt ein Fenstermenue zu oeffnen
     BringWindowToTop(h); SetForegroundWindow(h);
     AttachThreadInput(me, fgT, false); AttachThreadInput(me, tgT, false);
     lastFg = GetForegroundWindow();

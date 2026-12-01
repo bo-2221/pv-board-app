@@ -85,7 +85,7 @@ public static class PvbWin {
     uint d; IntPtr fg = GetForegroundWindow();
     uint fgT = GetWindowThreadProcessId(fg, out d), tgT = GetWindowThreadProcessId(h, out d), me = GetCurrentThreadId();
     AttachThreadInput(me, fgT, true); AttachThreadInput(me, tgT, true);
-    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    if (fg != h) { keybd_event(0x87, 0, 0, UIntPtr.Zero); keybd_event(0x87, 0, 2, UIntPtr.Zero); }   // F24: hebt die Vordergrund-Sperre auf, ohne wie Alt ein Fenstermenue zu oeffnen
     BringWindowToTop(h); SetForegroundWindow(h);
     AttachThreadInput(me, fgT, false); AttachThreadInput(me, tgT, false);
     return GetForegroundWindow() == h;
