@@ -25,7 +25,7 @@ Write-Host "vorher: $($v -join ' ')"
 $psi = New-Object Diagnostics.ProcessStartInfo $exe
 $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
 $h = [Diagnostics.Process]::Start($psi)
-$h.StandardInput.WriteLine("app $($v[0]) 44"); $h.StandardInput.WriteLine('dock')
+$h.StandardInput.WriteLine('debug'); $h.StandardInput.WriteLine("app $($v[0]) 44"); $h.StandardInput.WriteLine('dock'); Start-Sleep -Milliseconds 500; $h.StandardInput.WriteLine('debug')
 Start-Sleep -Seconds 2
 $v = (Get-Content $info).Split(' ')
 Write-Host "angedockt: $($v -join ' ')"

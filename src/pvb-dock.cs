@@ -63,7 +63,7 @@ public static class PvbDock {
   static string lastState = "";
   static readonly Dictionary<uint, string> pname = new Dictionary<uint, string>();
   static WinEventProc hookFn;
-  static bool moveHook = false;
+  static bool moveHook = false, debug = false;
 
   static void Out(string s) { lock (lk) { try { Console.Out.WriteLine(s); Console.Out.Flush(); } catch { } } }
   static string Title(IntPtr h) { StringBuilder b = new StringBuilder(300); GetWindowTextW(h, b, 300); return b.ToString(); }
@@ -154,6 +154,7 @@ public static class PvbDock {
     if (il < 0 || il > 40) il = 0; if (it < 0 || it > 40) it = 0; if (ir < 0 || ir > 40) ir = 0; if (ib < 0 || ib > 40) ib = 0;
     int nx = x - il, ny = y - it, nw = w + il + ir, nh = h + it + ib;
     if (!force && wr.L == nx && wr.T == ny && wr.R - wr.L == nw && wr.B - wr.T == nh) return;
+    if (debug) Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
     SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | 0x4000);
   }
 
@@ -202,6 +203,8 @@ public static class PvbDock {
       case "front":
         Scan(); if (pds != IntPtr.Zero) { if (docked) { Place(true); Raise(); } Front(pds); } else if (login != IntPtr.Zero) Front(login);
         break;
+      case "debug":
+        debug = true; Out("log app=" + app.ToInt64() + " pds=" + pds.ToInt64() + " docked=" + docked + " iconic=" + (app != IntPtr.Zero && IsIconic(app))); break;
       case "scan":
         lastState = ""; Scan(); break;
       case "exit":
