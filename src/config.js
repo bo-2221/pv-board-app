@@ -37,7 +37,9 @@ const DEFAULTS = {
   vcomRestore: 'last',                // VCOM beim Start: 'last' = zuletzt offene Unter-Tabs wieder laden, 'single' = mit einem Tab beginnen
   vcomTabs: [],                       // offene VCOM-Unter-Tabs [{ url, title }]
   vcomActiveIdx: 0,
-  notify: { enabled: true, workdaysOnly: true, from: '07:00', to: '18:00', newOutage: true, urgent: true, badge: true }
+  notify: { enabled: true, workdaysOnly: true, from: '07:00', to: '18:00', newOutage: true, urgent: true, badge: true, ok: true, storm: true, morning: true, stale: true, staleDays: 3, fetch: true, pds: true },
+  morningDate: '',                    // „Guten Morgen“ heute schon gezeigt
+  staleSeen: {},                      // „Seit X Tagen ungelöst“ je Anlage heute schon gezeigt
 };
 const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken', 'vcomPassword'];
 

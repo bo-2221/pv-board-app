@@ -1,6 +1,12 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.5.0', d: '01.12.2026', items: [
+    { t: 'neu', s: 'Mitteilungen in Farben: rot dringend, gelb beobachten, grün wieder in Ordnung, blau allgemein' },
+    { t: 'neu', s: 'Mehrere Ausfälle bzw. mehrere „wieder in Ordnung“ kommen als eine Sammelkarte mit einer Zeile je Anlage' },
+    { t: 'neu', s: 'Neue Mitteilungen: Wieder in Ordnung, Gewitter in der Nähe, Ungelöst seit X Tagen, Guten Morgen, VCOM-Abruf hängt, pds-VM bereit' },
+    { t: 'neu', s: 'Jede Mitteilung einzeln in Einstellungen → Mitteilungen abschaltbar' }
+  ] },
   { v: '1.4.5', d: '01.12.2026', items: [
     { t: 'besser', s: 'Knöpfe in den Mitteilungen springen beim Darüberfahren nicht mehr' }
   ] },

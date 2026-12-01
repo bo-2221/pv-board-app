@@ -419,6 +419,7 @@ async function pdsBoot() {
     if (!views.pds) { views.pds = makeView('pds'); installPdsDownloads(); }
     await views.pds.webContents.loadURL(url);
     setPds('ready');
+    pdsReadyNote();
   } catch (e) {
     setPds('error', e.message || String(e));
   } finally { pds.booting = false; }
@@ -713,12 +714,21 @@ async function shutdownAndQuit() {
 /* ---------------- Alarme aus dem Board: eigene Mitteilungen und Zahl am Dock-Symbol ---------------- */
 let almKnown = null;           // Map Alarm-ID → true (nach erster Meldung)
 const almStageOf = new Map();  // Gruppe → Stufe
-let almUrgent = 0, almOffDay = false;
+let okKnown = null;            // Alarm-IDs, die schon als „wieder in Ordnung“ bekannt sind
+const stormKnown = new Set();  // Gruppe|Gewittertext, schon gemeldet
+let almUrgent = 0, almOffDay = false, lastReport = null, fetchWarned = false;
+const appStart = Date.now();
 setInterval(() => applyBadge(), 60000);          // Zeitraum für die Dock-Zahl auch ohne neue Meldung beachten
+const dayStr = (d = new Date()) => d.toLocaleDateString('sv-SE');
+const durTxt = ms => { const h = ms / 36e5; return h < 1 ? Math.max(1, Math.round(ms / 6e4)) + ' Min.' : h < 36 ? Math.round(h) + ' Std.' : Math.round(h / 24) + ' Tage'; };
+const sinceTxt = t => { if (!t) return ''; const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? 'heute ' : d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+const typeTxt = g => g.data ? 'Datenausfall' : 'WR-Ausfall';
+
 ipcMain.on('board-alarms', (_e, d) => {
-  const L = Array.isArray(d?.list) ? d.list : [];
+  const L = Array.isArray(d?.list) ? d.list : [], OK = Array.isArray(d?.ok) ? d.ok : [];
   almUrgent = L.filter(g => g.stage === 'pflicht').length;
   almOffDay = !!d?.offDay;
+  lastReport = { L, OK, fetch: d?.fetch || null, at: Date.now() };
   applyBadge();
   const first = !almKnown;
   if (first) almKnown = new Map();
@@ -730,25 +740,100 @@ ipcMain.on('board-alarms', (_e, d) => {
     else if (!first && was === 'beob' && g.stage === 'pflicht') events.push({ kind: 'urgent', g });
     for (const id of g.ids || []) almKnown.set(id, true);
     almStageOf.set(g.key, g.stage);
+    if (g.storm) { const k = g.key + '|' + g.storm; if (!stormKnown.has(k)) { stormKnown.add(k); if (!first) events.push({ kind: 'storm', g }); } }
+  }
+  const okFirst = !okKnown;
+  if (okFirst) okKnown = new Set();
+  for (const g of OK) {
+    if (!okFirst && (g.ids || []).some(id => !okKnown.has(id))) events.push({ kind: 'ok', g });
+    for (const id of g.ids || []) okKnown.add(id);
   }
   const n = conf().notify || {};
-  if (!events.length || !n.enabled) return;
+  if (!n.enabled || !quietOk(n, almOffDay)) return;
+  morningCheck(n); staleCheck(n, L); fetchCheck(n, lastReport.fetch);
+  if (!events.length) return;
   if (win && win.isVisible() && win.isFocused() && active === 'board') return;   // Board ist sichtbar – keine Mitteilung nötig
-  if (!quietOk(n, !!d.offDay)) return;
   for (const ev of events) {
-    if (ev.kind === 'new' && !n.newOutage) continue;
-    if (ev.kind === 'urgent' && !n.urgent) continue;
     const g = ev.g, urgent = g.stage === 'pflicht';
-    const since = g.since ? new Date(g.since) : null;
-    const sinceTxt = since ? (since.toDateString() === new Date().toDateString() ? 'heute ' : since.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ') + since.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+    if ((ev.kind === 'new' && n.newOutage === false) || (ev.kind === 'urgent' && n.urgent === false) || (ev.kind === 'ok' && n.ok === false) || (ev.kind === 'storm' && n.storm === false)) continue;
+    if (ev.kind === 'ok') {
+      const dur = g.at && g.since ? ' · Ausfall dauerte ' + durTxt(g.at - g.since) : '';
+      notify.show({ key: g.key, level: 'ok', head: 'Wieder in Ordnung', title: g.anlage, sub: (g.what || 'läuft wieder') + dur,
+        row: { anlage: g.anlage, sub: (g.what || 'läuft wieder') + dur }, btns: [{ a: 'open', t: 'Im Board ansehen', pri: true }, { a: 'later', t: 'OK' }] });
+      continue;
+    }
+    if (ev.kind === 'storm') {
+      notify.show({ key: g.key + '|wx', level: 'beobachten', head: 'Gewitter gemeldet', title: 'Gewitter · ' + g.anlage, sub: g.storm + ' · ' + typeTxt(g),
+        row: { anlage: g.anlage, sub: 'Gewitter: ' + g.storm } });
+      continue;
+    }
+    const what = g.data ? '' : (g.what || g.title), st = sinceTxt(g.since);
     notify.show({
       key: g.key, level: urgent ? 'dringend' : 'beobachten',
       head: ev.kind === 'urgent' ? 'Jetzt dringend' : urgent ? 'Dringend' : 'Neuer Ausfall',
-      title: (g.data ? 'Datenausfall' : 'WR-Ausfall') + ' · ' + g.anlage,
-      sub: [g.data ? '' : (g.what || g.title), sinceTxt ? 'seit ' + sinceTxt : ''].filter(Boolean).join(' · ')
+      title: typeTxt(g) + ' · ' + g.anlage,
+      sub: [what, st ? 'seit ' + st : ''].filter(Boolean).join(' · '),
+      row: { anlage: g.anlage, sub: [typeTxt(g) + (what ? ' · ' + what : ''), urgent ? 'dringend' : 'beobachten'].join(' · ') }
     });
   }
 });
+
+// pds-VM bereit: einmal pro Start, wenn du gerade woanders bist
+let pdsNoted = false;
+function pdsReadyNote() {
+  if (pdsNoted) return; pdsNoted = true;
+  const n = conf().notify || {};
+  if (!n.enabled || n.pds === false || Date.now() - appStart < 20000) return;   // beim Start zeigt das schon der Startcheck
+  if (win && win.isVisible() && win.isFocused() && active === 'pds') return;
+  notify.show({ key: 'pdsready', level: 'info', head: 'pds-VM', title: 'pds ist bereit', sub: 'VM ' + conf().pveVmid + ' läuft, pds ist verbunden',
+    btns: [{ a: 'pds', t: 'pds öffnen', pri: true }, { a: 'later', t: 'OK' }] });
+}
+
+// Guten Morgen: einmal pro Tag beim ersten Bericht im Zeitraum
+function morningCheck(n) {
+  if (n.morning === false || !lastReport) return;
+  const today = dayStr(); if (conf().morningDate === today) return;
+  cfg.save({ morningDate: today });
+  const { L, OK } = lastReport;
+  const nu = L.filter(g => g.stage === 'pflicht').length, nb = L.length - nu;
+  const p = s => { const [h, m] = String(s || '').split(':').map(x => +x || 0); return h * 60 + m; };
+  const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(0, 0, 0, 0); const evening = y.getTime() + p(n.to || '18:00') * 6e4;
+  const night = OK.filter(g => (g.at || 0) > evening).length;
+  const hr = new Date().getHours();
+  notify.show({ key: 'morning', level: 'info', head: hr < 11 ? 'Guten Morgen' : 'Zusammenfassung', ttl: 90000,
+    title: nu || nb ? `${nu} dringend · ${nb} beobachten` : 'Keine offenen Ausfälle',
+    sub: night ? `${night} Anlage${night === 1 ? '' : 'n'} über Nacht wieder in Ordnung` : 'Über Nacht nichts wieder in Ordnung gekommen',
+    btns: [{ a: 'all', t: 'Alarme ansehen', pri: true }, { a: 'later', t: 'OK' }] });
+}
+// Dringende Ausfälle ohne Aufgabe, die schon lange offen sind – je Anlage höchstens einmal am Tag
+function staleCheck(n, L) {
+  if (n.stale === false) return;
+  const days = Math.max(1, +n.staleDays || 3), today = dayStr(), seen = { ...(conf().staleSeen || {}) };
+  let changed = false;
+  for (const g of L) {
+    if (g.stage !== 'pflicht' || g.task || !g.since || Date.now() - g.since < days * 864e5) continue;
+    if (seen[g.key] === today) continue;
+    seen[g.key] = today; changed = true;
+    const dd = Math.floor((Date.now() - g.since) / 864e5);
+    notify.show({ key: g.key + '|stale', level: 'dringend', head: `Seit ${dd} Tagen ungelöst`, title: typeTxt(g) + ' · ' + g.anlage,
+      sub: 'Noch keine Aufgabe und kein Serviceauftrag', row: { anlage: g.anlage, sub: `seit ${dd} Tagen ungelöst · ohne Aufgabe` } });
+  }
+  if (changed) { for (const k of Object.keys(seen)) if (seen[k] !== today && seen[k] < dayStr(new Date(Date.now() - 7 * 864e5))) delete seen[k]; cfg.save({ staleSeen: seen }); }
+}
+// VCOM-Abruf hängt: deutlich länger keine Alarm-Prüfung als geplant, oder die letzte Prüfung meldet einen Fehler
+function fetchCheck(n, f) {
+  if (n.fetch === false || !f || Date.now() - appStart < 10 * 60000) return;
+  const s = f.sched || {}; let late = false;
+  if (s.mode === 'interval') late = !f.running && f.last && Date.now() - f.last > Math.max(90, 2 * (+s.every || 60) + 15) * 6e4;
+  else if (s.mode === 'times') late = !f.running && f.last && Date.now() - f.last > 26 * 36e5;
+  const bad = late || !!f.error;
+  if (!bad) { fetchWarned = false; return; }
+  if (fetchWarned) return; fetchWarned = true;
+  notify.show({ key: 'fetch', kind: 'info', level: 'beobachten', head: 'VCOM-Abruf', ttl: 90000,
+    title: f.error ? 'Alarm-Prüfung meldet einen Fehler' : 'Seit ' + durTxt(Date.now() - f.last) + ' keine neuen Alarmdaten',
+    sub: f.error ? String(f.error).slice(0, 120) : 'Zuletzt geprüft ' + sinceTxt(f.last),
+    btns: [{ a: 'all', t: 'Im Board ansehen', pri: true }, { a: 'later', t: 'OK' }] });
+}
 // Zeitraum gilt immer; „nur werktags“ schließt zusätzlich Wochenende und Feiertage (laut Board) aus
 function quietOk(n, offDay) {
   const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
@@ -763,6 +848,8 @@ function applyBadge() {
 }
 function notifyAction(a) {
   if (!win) return;
+  if (a.key === 'pdsready') { if (a.act === 'later') return; win.show(); win.focus(); showTab('pds'); return; }
+  if (a.key === 'morning' || a.key === 'fetch' || a.act === 'all') { if (countdown) cancelCountdown(); win.show(); win.focus(); showTab('board'); views.board?.webContents.send('board-action', { act: 'all' }); return; }
   if (a.key === 'whatsnew') {
     if (a.act === 'later') return;
     if (countdown) cancelCountdown();
@@ -776,7 +863,7 @@ function notifyAction(a) {
   if (countdown) cancelCountdown();
   win.show(); win.focus();
   showTab('board');
-  views.board?.webContents.send('board-action', { act: a.act === 'open' ? 'open' : a.act, key: a.key });
+  views.board?.webContents.send('board-action', { act: a.act === 'open' ? 'open' : a.act, key: String(a.key || '').replace(/\|(wx|stale)$/, '') });
 }
 
 /* ---------------- Updates ---------------- */
@@ -855,8 +942,13 @@ ipcMain.on('vcom-move', (_e, id, target, after) => {
 });
 ipcMain.on('vcom-new', () => vcomNew());
 ipcMain.on('notify-test', () => {
-  notify.show({ key: 'test-neu', level: 'beobachten', head: 'Neuer Ausfall', title: 'String-Ausfall · Testanlage Nord', sub: 'Beispiel: neue Meldung zum Beobachten' });
-  setTimeout(() => notify.show({ key: 'test-dringend', level: 'dringend', head: 'Jetzt dringend', title: 'WR-Ausfall · Testanlage Süd', sub: 'Beispiel: Meldung ist jetzt Pflicht – „Später“ schließt sie' }), 700);
+  const T = [
+    { key: 't1', level: 'dringend', head: 'Jetzt dringend', title: 'WR-Ausfall · Testanlage Süd', sub: 'WR 4 · seit gestern 14:20', row: { anlage: 'Testanlage Süd', sub: 'WR-Ausfall · WR 4 · dringend' } },
+    { key: 't2', level: 'beobachten', head: 'Neuer Ausfall', title: 'String-Ausfall · Testanlage Nord', sub: 'WR 2 · seit heute 09:12', row: { anlage: 'Testanlage Nord', sub: 'String-Ausfall · beobachten' } },
+    { key: 't3', level: 'ok', head: 'Wieder in Ordnung', title: 'Testanlage West', sub: 'WR 1 läuft wieder · Ausfall dauerte 3 Std.', row: { anlage: 'Testanlage West', sub: 'WR 1 läuft wieder · 3 Std.' }, btns: [{ a: 'later', t: 'OK' }] },
+    { key: 't4', level: 'info', head: 'Guten Morgen', title: '2 dringend · 5 beobachten', sub: '1 Anlage über Nacht wieder in Ordnung', btns: [{ a: 'later', t: 'OK' }] }
+  ];
+  T.forEach((c, i) => setTimeout(() => notify.show({ ...c, key: 'test-' + c.key }), i * 500));
 });
 ipcMain.on('action', (_e, a) => action(a));
 ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });

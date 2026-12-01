@@ -32,9 +32,24 @@ function place(h) {
   nwin.setBounds({ x: a.x + a.width - W - MARGIN, y: a.y + a.height - hh - MARGIN, width: W, height: hh });
 }
 
+// Farben: err (rot), warn (gelb), ok (grün), info (blau)
+const LV = { dringend: 'err', beobachten: 'warn', ok: 'ok', info: 'info', err: 'err', warn: 'warn' };
+// Mehrere Ausfälle bzw. mehrere „wieder in Ordnung“ werden zu je einer Sammelkarte zusammengefasst (Variante B)
+function view() {
+  const al = cards.filter(c => c.kind === 'alarm'), ok = cards.filter(c => c.kind === 'ok'), rest = cards.filter(c => c.kind !== 'alarm' && c.kind !== 'ok');
+  const out = [];
+  const group = (L, id, head, level) => ({ group: true, id, level, head, at: Math.max(...L.map(c => c.at)),
+    items: L.slice().sort((a, b) => (a.lv === 'err' ? 0 : 1) - (b.lv === 'err' ? 0 : 1) || b.at - a.at).map(c => ({ id: c.id, lv: c.lv, anlage: c.row?.anlage || c.title, sub: c.row?.sub || c.sub || '' })) });
+  if (al.length >= 2) out.push(group(al, 'g-alarm', al.length + ' Ausfälle', al.some(c => c.lv === 'err') ? 'err' : 'warn')); else out.push(...al);
+  if (ok.length >= 2) out.push(group(ok, 'g-ok', ok.length + ' wieder in Ordnung', 'ok')); else out.push(...ok);
+  out.push(...rest);
+  out.sort((a, b) => a.at - b.at);
+  return { cards: out.slice(-MAX), more: Math.max(0, out.length - MAX) };
+}
+
 function push() {
   if (!nwin || nwin.isDestroyed()) return;
-  nwin.webContents.send('notify-cards', { cards: cards.slice(-MAX), more: Math.max(0, cards.length - MAX) });
+  nwin.webContents.send('notify-cards', view());
   if (!cards.length) { nwin.hide(); return; }
   if (!nwin.isVisible()) { place(lastH || 140); nwin.showInactive(); }
 }
@@ -44,7 +59,9 @@ function remove(id) { cards = cards.filter(c => c.id !== id); push(); }
 function show(c) {
   ensureWin();
   cards = cards.filter(x => x.key !== c.key);                       // gleiche Anlage: ältere Karte ersetzen
-  const card = { ...c, id: ++seq, at: Date.now(), ttl: c.ttl || (c.level === 'dringend' ? 120000 : 45000) };
+  const lv = LV[c.level] || 'info';
+  const kind = c.kind || (lv === 'err' || lv === 'warn' ? 'alarm' : lv === 'ok' ? 'ok' : 'info');
+  const card = { ...c, lv, kind, id: ++seq, at: Date.now(), ttl: c.ttl || (lv === 'err' ? 120000 : 45000) };
   cards.push(card);
   push();
 }
@@ -59,9 +76,20 @@ setInterval(() => {
 
 function init(c) {
   ctx = c;
-  ipcMain.on('notify-act', (_e, { id, act }) => {
-    const card = cards.find(x => x.id === id);
-    remove(id);
+  ipcMain.on('notify-act', (_e, { id, act, item }) => {
+    if (item != null) {                                           // Zeile einer Sammelkarte
+      const card = cards.find(x => x.id === +item); if (!card) return;
+      remove(card.id); if (act !== 'later') ctx.onAction({ act: act || 'open', key: card.key });
+      return;
+    }
+    if (id === 'g-alarm' || id === 'g-ok') {                      // ganze Sammelkarte
+      const kind = id === 'g-alarm' ? 'alarm' : 'ok', L = cards.filter(c => c.kind === kind);
+      cards = cards.filter(c => c.kind !== kind); push();
+      if (act !== 'later' && L.length) ctx.onAction(kind === 'alarm' ? { act: 'all' } : { act: 'open', key: L[L.length - 1].key });
+      return;
+    }
+    const card = cards.find(x => x.id === +id);
+    remove(+id);
     if (card && act !== 'later') ctx.onAction({ act, key: card.key });
   });
   ipcMain.on('notify-drag', (e, id) => {           // Datei-Karte in den Finder ziehen

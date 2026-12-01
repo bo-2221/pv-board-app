@@ -258,6 +258,14 @@
         <label class="r sw"><span class="lt">Mitteilungen anzeigen</span><input type="checkbox" id="nEnabled"></label>
         <label class="r sw"><span class="lt">Neuer Ausfall<small>WR- oder Datenausfall</small></span><input type="checkbox" id="nNew"></label>
         <label class="r sw"><span class="lt">Ausfall wird dringend</span><input type="checkbox" id="nUrgent"></label>
+        <label class="r sw"><span class="lt">Wieder in Ordnung<small>Ein Ausfall ist von selbst behoben – mit Dauer des Ausfalls</small></span><input type="checkbox" id="nOk"></label>
+        <label class="r sw"><span class="lt">Gewitter in der Nähe<small>Gemeldetes Gewitter bei einer Anlage mit offenem Ausfall</small></span><input type="checkbox" id="nStorm"></label>
+        <label class="r sw"><span class="lt">Ungelöst seit <input type="number" id="nStaleDays" class="short" min="1" max="30" style="width:56px;height:28px;margin:0 4px"> Tagen<small>Dringender Ausfall ohne Aufgabe oder Serviceauftrag – je Anlage einmal am Tag</small></span><input type="checkbox" id="nStale"></label>
+      </div>
+      <div class="card"><div class="ch"><b>Allgemein</b></div>
+        <label class="r sw"><span class="lt">Guten Morgen<small>Zum Beginn des Zeitraums: dringend, beobachten und was über Nacht wieder läuft</small></span><input type="checkbox" id="nMorning"></label>
+        <label class="r sw"><span class="lt">VCOM-Abruf hängt<small>Deutlich länger keine Alarm-Prüfung als geplant oder die Prüfung meldet einen Fehler</small></span><input type="checkbox" id="nFetch"></label>
+        <div id="rowPdsN"><label class="r sw"><span class="lt">pds-VM bereit<small>Wenn die VM fertig ist und du gerade in einem anderen Tab bist</small></span><input type="checkbox" id="nPds"></label></div>
       </div>
       <div class="card"><div class="ch"><b>Ruhezeiten</b></div>
         <div class="r"><label>Zeitraum</label><div class="v inl"><input type="text" id="nFrom" placeholder="07:00" class="short"><span class="unit">bis</span><input type="text" id="nTo" placeholder="18:00" class="short"></div></div>
@@ -453,6 +461,7 @@ async function loadHist() {
   $('#histBadge').hidden = !h.unseen;
 }
 $('#toHist').onclick = () => showPage('hist');
+$('#nStaleDays').addEventListener('click', e => e.preventDefault());
 $('#histList').addEventListener('click', async e => {
   const b = e.target.closest('.rb'); if (!b) return;
   b.disabled = true; const t = b.textContent; b.textContent = 'Wird geladen …';
@@ -467,6 +476,8 @@ async function openSet(page) {
   $('#pdsEnabled').checked = !!c.pdsEnabled; $('#pdsLinkForward').checked = !!c.pdsLinkForward; $('#vcomAutoLogin').checked = !!c.vcomAutoLogin;
   document.querySelectorAll('input[name=vcomRestore]').forEach(r => { r.checked = r.value === (c.vcomRestore || 'last'); });
   const n = c.notify || {}; $('#nEnabled').checked = !!n.enabled; $('#nNew').checked = !!n.newOutage; $('#nUrgent').checked = !!n.urgent; $('#nWork').checked = !!n.workdaysOnly; $('#nFrom').value = n.from || '07:00'; $('#nTo').value = n.to || '18:00'; $('#nBadge').checked = n.badge !== false;
+  $('#nOk').checked = n.ok !== false; $('#nStorm').checked = n.storm !== false; $('#nStale').checked = n.stale !== false; $('#nStaleDays').value = n.staleDays || 3;
+  $('#nMorning').checked = n.morning !== false; $('#nFetch').checked = n.fetch !== false; $('#nPds').checked = n.pds !== false; $('#rowPdsN').style.display = c.isMac ? '' : 'none';
   $('#rowBadge').style.display = c.isMac ? '' : 'none';
   $('#pveTokenSecret').value = ''; $('#guacPassword').value = ''; $('#ghToken').value = '';
   $('#vcomPassword').value = ''; $('#hasVcom').textContent = c.has.vcomPassword ? '(gespeichert)' : '(fehlt)';
@@ -491,7 +502,7 @@ function collect() {
   o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked;
   o.vcomRestore = (document.querySelector('input[name=vcomRestore]:checked') || {}).value || 'last';
   const tm = v => /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim().padStart(5, '0') : null;
-  o.notify = { enabled: $('#nEnabled').checked, newOutage: $('#nNew').checked, urgent: $('#nUrgent').checked, workdaysOnly: $('#nWork').checked, from: tm($('#nFrom').value) || '07:00', to: tm($('#nTo').value) || '18:00', badge: $('#nBadge').checked }; o.pdsLinkForward = $('#pdsLinkForward').checked;
+  o.notify = { enabled: $('#nEnabled').checked, newOutage: $('#nNew').checked, urgent: $('#nUrgent').checked, workdaysOnly: $('#nWork').checked, from: tm($('#nFrom').value) || '07:00', to: tm($('#nTo').value) || '18:00', badge: $('#nBadge').checked, ok: $('#nOk').checked, storm: $('#nStorm').checked, stale: $('#nStale').checked, staleDays: Math.max(1, Math.min(30, Math.round(+$('#nStaleDays').value || 3))), morning: $('#nMorning').checked, fetch: $('#nFetch').checked, pds: $('#nPds').checked }; o.pdsLinkForward = $('#pdsLinkForward').checked;
   o.pveTokenSecret = $('#pveTokenSecret').value; o.guacPassword = $('#guacPassword').value; o.ghToken = $('#ghToken').value.trim(); o.vcomPassword = $('#vcomPassword').value;
   o.minCover = { right: +$('#cRight').value || 0, width: +$('#cWidth').value || 0, height: +$('#cHeight').value || 0, visible: $('#cVisible').checked };
   return o;
