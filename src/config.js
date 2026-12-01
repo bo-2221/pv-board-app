@@ -21,6 +21,10 @@ const DEFAULTS = {
   pveTokenId: 'pvboard@pve!board',
   vmIp: '192.168.1.84',
   pdsLinkForward: true,               // pds-Links (127.0.0.1:8090) an pds in der VM weiterleiten
+  pdsWinTab: process.platform === 'win32',   // Windows: pds auf diesem Rechner als Tab in die App einpassen
+  pdsWinAuto: true,                   // Windows: pds beim Start der App mitstarten
+  pdsWinPath: '',                     // Windows: pds-Programm oder Verknüpfung (leer = selbst suchen)
+  pdsWinNoTitle: false,               // Windows: pds ohne eigene Titelleiste zeigen
   guacUrl: 'http://192.168.1.215:8080/guacamole/',
   guacUser: 'guacadmin',
   guacConnection: 'PDS',

@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('pvb', {
   changelogSeen: () => ipcRenderer.send('changelog-seen'),
   openLog: () => ipcRenderer.send('open-log'),
   rollback: v => ipcRenderer.invoke('rollback', v),
+  pdswFind: () => ipcRenderer.invoke('pdsw-find'),
+  pdswPick: () => ipcRenderer.invoke('pdsw-pick'),
   updateInstall: () => ipcRenderer.send('update-install'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {
