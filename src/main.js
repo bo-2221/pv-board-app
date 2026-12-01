@@ -1162,7 +1162,7 @@ ipcMain.handle('pds-login-status', async () => {
   const r = await helperReq('status', 2500);
   if (!r || !r.helper) return { ok: false, msg: 'Der Helfer in der VM antwortet nicht – ist pds offen?' };
   if (!r.login) return { ok: false, old: true, msg: 'Der Helfer in der VM ist noch Version ' + (r.version || '?') + ' – bitte auf 1.3 aktualisieren.' };
-  return { ok: true, set: !!r.login.set, state: r.login.state, err: r.login.err || '' };
+  return { ok: true, version: r.version, set: !!r.login.set, state: r.login.state, err: r.login.err || '', log: Array.isArray(r.login.log) ? r.login.log : r.login.log ? [r.login.log] : [] };
 });
 ipcMain.handle('pds-login-setup', async () => {
   const r = await helperReq('login-setup', 5000);

@@ -14,8 +14,16 @@
 param([switch]$Einrichten)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Version = '1.4'
+$Version = '1.5'
 $LoginFile = Join-Path $env:LOCALAPPDATA 'PV-Board\pds-anmeldung.xml'
+$LogFile = Join-Path $env:TEMP 'pvb-helfer.log'
+function HLog($t) {
+  try {
+    if ((Test-Path -LiteralPath $LogFile) -and (Get-Item -LiteralPath $LogFile).Length -gt 200000) { Remove-Item -LiteralPath $LogFile -Force }
+    Add-Content -LiteralPath $LogFile -Value ((Get-Date).ToString('dd.MM. HH:mm:ss') + '  ' + $t) -Encoding UTF8
+  } catch {}
+}
+function LogTail { if (Test-Path -LiteralPath $LogFile) { @(Get-Content -LiteralPath $LogFile -Tail 14) } else { @() } }
 
 # --- Anmeldung hinterlegen (eigenes kleines Fenster, wird ueber /login-setup gestartet) ---
 if ($Einrichten) {
@@ -180,7 +188,7 @@ function Status {
   $list = @($w | ForEach-Object { $sz = [PvbWin]::Size($_); @{ title = [PvbWin]::Title($_); w = $sz[0]; h = $sz[1]; max = [PvbWin]::IsZoomed($_); main = [bool](Maximizable $_) } })
   $busy = @('wait', 'typing', 'sent') -contains $script:lg.state
   @{ helper = $true; version = $Version; pds = ($w.Count -gt 0); ready = (($w.Count -gt 0) -and (($m.Count -eq 0) -or ($z.Count -gt 0)) -and -not ($busy -and $m.Count -eq 0));
-     login = @{ set = [bool](Test-Path -LiteralPath $LoginFile); state = $script:lg.state; err = $script:lg.err };
+     login = @{ set = [bool](Test-Path -LiteralPath $LoginFile); state = $script:lg.state; err = $script:lg.err; log = @(LogTail) };
      ablage = [bool](Test-Path -LiteralPath (Ablage)); files = [bool](Test-Path -LiteralPath $DateienPs); windows = $list; fileserr = (FilesErr) }
 }
 
@@ -247,40 +255,48 @@ function LoadLogin {
   $script:lcache.v
 }
 # Anmeldefenster: javaw-Fenster dieser Sitzung, kein Hauptfenster, ungefaehr dialoggross (auch ohne Titel)
+$script:diagAt = [DateTime]::MinValue
 function LoginWindow {
-  $pids = @(Get-Process javaw | Where-Object { $_.SessionId -eq $me } | ForEach-Object { [uint32]$_.Id })
+  $procs = @(Get-Process | Where-Object { $_.SessionId -eq $me -and $_.ProcessName -match '^(javaw?|pds.*)$' })
+  $pids = @($procs | ForEach-Object { [uint32]$_.Id })
   if (-not $pids.Count) { return $null }
-  $c = $null
+  $c = $null; $seen = @()
   foreach ($h in [PvbWin]::Visible()) {
     if (-not ($pids -contains [PvbWin]::Pid($h))) { continue }
-    if (Maximizable $h) { return $null }
     $z = [PvbWin]::Size($h)
+    $seen += ('"' + [PvbWin]::Title($h) + '" ' + $z[0] + 'x' + $z[1])
+    if (Maximizable $h) { return $null }
     if (-not $c -and $z[0] -ge 300 -and $z[0] -le 1000 -and $z[1] -ge 350 -and $z[1] -le 1100) { $c = $h }
   }
+  if (-not $c -and $seen.Count -and ((Get-Date) - $script:diagAt).TotalSeconds -gt 60) { $script:diagAt = Get-Date; HLog ('pds-Fenster, aber keins passt als Anmeldung: ' + ($seen -join ', ')) }
   $c
 }
 function AutoLogin {
   $cfg = LoadLogin
-  if (-not $cfg -or -not $cfg.Auto) { if ($script:lg.state -ne 'failed') { $script:lg.state = 'idle' }; return }
+  if (-not $cfg -or -not $cfg.Auto) {
+    if ($script:lg.state -ne 'off') { HLog ($(if (-not $cfg) { 'Keine Anmeldung hinterlegt' } else { 'Automatisch anmelden ist aus' })) }
+    $script:lg.state = 'off'; return
+  }
+  if ($script:lg.state -eq 'off') { $script:lg.state = 'idle'; HLog ('Anmeldung hinterlegt fuer ' + $cfg.User) }
   $h = LoginWindow; $k = if ($h) { $h.ToInt64() } else { 0 }
   if ($script:lg.state -eq 'sent') {
-    if ($k -ne $script:lg.h) { $script:lg.state = 'ok'; $script:lg.err = ''; return }
+    if ($k -ne $script:lg.h) { $script:lg.state = 'ok'; $script:lg.err = ''; HLog 'Anmeldefenster ist zu - angemeldet'; return }
     if (((Get-Date) - $script:lg.sentAt).TotalSeconds -gt 15) {
       $script:lg.state = 'failed'; $script:lg.err = 'pds hat die Anmeldung nicht angenommen - bitte selbst anmelden und die hinterlegten Daten pr' + [char]0xFC + 'fen.'
-      $script:lg.block = (Get-Date).AddMinutes(30)
+      $script:lg.block = (Get-Date).AddMinutes(30); HLog 'Anmeldefenster nach 15 s noch offen - pds hat die Anmeldung nicht angenommen'
     }
     return
   }
   if (-not $k) { if ($script:lg.state -ne 'failed') { $script:lg.state = 'idle' }; $script:lg.h = 0; return }
   if ((Get-Date) -lt $script:lg.block -or $script:lg.tried.ContainsKey($k)) { return }
-  if ($k -ne $script:lg.h) { $script:lg.h = $k; $script:lg.seen = Get-Date; $script:lg.state = 'wait'; return }
+  if ($k -ne $script:lg.h) { $z = [PvbWin]::Size($h); HLog ('Anmeldefenster gefunden: "' + [PvbWin]::Title($h) + '" ' + $z[0] + 'x' + $z[1]); $script:lg.h = $k; $script:lg.seen = Get-Date; $script:lg.state = 'wait'; return }
   if (((Get-Date) - $script:lg.seen).TotalSeconds -lt 2) { return }
   $script:lg.tried[$k] = $true; $script:lg.state = 'typing'
   $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($cfg.Pass)
   try { $res = [PvbWin]::TypeLogin($h, [string]$cfg.User, [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)) }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
-  if ($res) { $script:lg.state = 'failed'; $script:lg.err = 'Automatische Anmeldung abgebrochen (' + $res + ') - bitte selbst anmelden.' }
-  else { $script:lg.state = 'sent'; $script:lg.sentAt = Get-Date; $script:lg.err = '' }
+  if ($res) { $script:lg.state = 'failed'; $script:lg.err = 'Automatische Anmeldung abgebrochen (' + $res + ') - bitte selbst anmelden.'; HLog ('Eintippen abgebrochen: ' + $res) }
+  else { $script:lg.state = 'sent'; $script:lg.sentAt = Get-Date; $script:lg.err = ''; HLog ('Benutzername und Passwort eingetragen, Anmelden gedrueckt') }
 }
 
 # --- Befehle ---
@@ -342,6 +358,7 @@ function Handle($c) {
 # --- Hauptschleife: nur ein Helfer pro Sitzung (Port belegt = laeuft schon) ---
 $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Any, $Port)
 try { $l.Start() } catch { exit }
+HLog ('Helfer ' + $Version + ' gestartet' + $(if ([type]::GetType('PvbWin') -or ('PvbWin' -as [type])) { '' } else { ' - FEHLER: Fensterfunktionen fehlen' }))
 $tick = [DateTime]::MinValue
 $self = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc; $selfTick = Get-Date
 while ($true) {

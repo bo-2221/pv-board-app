@@ -304,6 +304,7 @@
       <div class="card" id="cPdsLogin"><div class="ch"><b>pds-Anmeldung</b><span class="pill" id="pdsLoginPill"></span></div>
         <div class="r"><label>Automatisch anmelden</label><div class="v"><span class="lt" style="font-size:13px;color:#5b6b80">Benutzername und Passwort liegen verschlüsselt in der VM und verlassen sie nicht. Beim Start von pds meldet der Helfer dich an.</span></div></div>
         <div class="r acts"><button class="btn" id="tPdsLogin">In der VM hinterlegen …</button><div class="msg" id="mPdsLogin"></div></div>
+        <div class="r" id="rPdsLog" hidden><label>Protokoll des Helfers</label><div class="v"><pre id="pdsLog" style="margin:0;max-height:180px;overflow:auto;font:11.5px/1.45 ui-monospace,Menlo,monospace;color:#3c4a5e;background:#f4f6f9;border-radius:8px;padding:8px 10px;white-space:pre-wrap;width:100%"></pre></div></div>
       </div>
       <div class="card" id="cGuac"><div class="ch"><b>Guacamole</b></div>
         <div class="r"><label>Adresse</label><div class="v"><input type="text" id="guacUrl"></div></div>
@@ -668,6 +669,8 @@ async function loadPdsLogin() {
   p.textContent = r.set ? (r.state === 'failed' ? 'fehlgeschlagen' : 'hinterlegt') : 'nicht hinterlegt'; p.className = 'pill ' + (r.set ? (r.state === 'failed' ? 'err' : 'ok') : '');
   if (r.err) { m.className = 'msg err'; m.textContent = r.err; }
   $('#tPdsLogin').textContent = r.set ? 'Ändern …' : 'In der VM hinterlegen …';
+  $('#rPdsLog').hidden = !(r.log && r.log.length); $('#pdsLog').textContent = (r.log || []).join('\n');
+  if (r.version) p.title = 'Helfer ' + r.version;
 }
 $('#tPdsLogin').onclick = async () => {
   const m = $('#mPdsLogin'); m.className = 'msg'; m.textContent = 'Fenster wird in der VM geöffnet …';
