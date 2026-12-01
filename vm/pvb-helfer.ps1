@@ -24,7 +24,7 @@ function HLog($t) {
     Add-Content -LiteralPath $LogFile -Value ((Get-Date).ToString('dd.MM. HH:mm:ss') + '  ' + $t) -Encoding UTF8
   } catch {}
 }
-function LogTail { if (Test-Path -LiteralPath $LogFile) { @(Get-Content -LiteralPath $LogFile -Tail 14) } else { @() } }
+function LogTail { if (Test-Path -LiteralPath $LogFile) { @(Get-Content -LiteralPath $LogFile -Tail 14 | ForEach-Object { [string]$_ }) } else { @() } }   # nur Text - sonst haengt PowerShell Dateidetails an und die Antwort wird riesig
 
 # --- Anmeldung hinterlegen (eigenes kleines Fenster, wird ueber /login-setup gestartet) ---
 if ($Einrichten) {

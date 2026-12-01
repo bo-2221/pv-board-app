@@ -5,7 +5,7 @@ $p = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','
 $ok = $false
 for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Milliseconds 500
-  try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 'http://127.0.0.1:8091/status'; Write-Host "Antwort: $($r.Content)"; $ok = $true; break } catch { }
+  try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 'http://127.0.0.1:8091/status'; Write-Host ("Antwort (" + $r.Content.Length + " Zeichen): " + $r.Content); $ok = $r.Content.Length -lt 3000; break } catch { }
   if ($p.HasExited) { Write-Host "Helfer beendet mit $($p.ExitCode)"; break }
 }
 Write-Host '--- stderr ---'; Get-Content "$env:RUNNER_TEMP\h-err.txt" -ErrorAction SilentlyContinue
