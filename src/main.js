@@ -544,13 +544,13 @@ function injectWait() {
     window.__pvbHelper=${helper};
     var o=document.createElement('div');o.id='pvb-wait';
     o.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#0e1828;color:#e8edf4;display:flex;align-items:center;justify-content:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif';
-    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">${H}</div><div id="pvb-wait-t" style="color:#9fb0c4">${T}</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
+    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">${H}</div><div id="pvb-wait-t" style="color:#9fb0c4">${T}</div><div id="pvb-wait-x" style="margin-top:22px;color:#6f86a6;font-size:12px;text-decoration:underline;cursor:pointer">Ladebildschirm ausblenden</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
     document.documentElement.appendChild(o);
     var t0=Date.now(),probe=document.createElement('canvas');probe.width=64;probe.height=40;var pc=probe.getContext('2d',{willReadFrequently:true});
     var done=function(){clearInterval(iv);o.remove()};
-    window.__pvbWaitDone=done;window.__pvbWaitText=function(t){var x=document.getElementById('pvb-wait-t');if(x)x.textContent=t};
+    window.__pvbWaitDone=done;var hx=document.getElementById('pvb-wait-x');if(hx)hx.onclick=done;window.__pvbWaitText=function(t){var x=document.getElementById('pvb-wait-t');if(x)x.textContent=t};
     var iv=setInterval(function(){
-      if(Date.now()-t0>180000)return done();
+      if(Date.now()-t0>90000)return done();
       var ns=[].slice.call(document.querySelectorAll('.notification')).filter(function(n){return n.offsetParent!==null});
       if(ns.some(function(n){return /error/i.test(n.className)||n.querySelector('button')||/fehler|getrennt|beendet|neuverbindung|error|disconnect/i.test(n.textContent||'')}))return done();   // nur echte Fehlermeldungen von Guacamole zeigen, nicht „Verbinde …“
       var cs=[].slice.call(document.querySelectorAll('.display canvas, .main canvas'));if(!cs.length)return;
@@ -602,20 +602,36 @@ const NOHELP = 'Der pds-Helfer in der VM antwortet nicht (pds-start.vbs und pvb-
 let waitRun = 0;
 async function waitPdsWindow() {
   const run = ++waitRun, t0 = Date.now();
-  while (run === waitRun && Date.now() - t0 < 180000) {
+  let noHelper = 0, last = '';
+  const done = (wc, note) => { wc.executeJavaScript('window.__pvbWaitDone&&window.__pvbWaitDone()').catch(() => {}); if (note) pdsNote(note, 15000); };
+  while (run === waitRun) {
     const wc = views.pds?.webContents; if (!wc || wc.isDestroyed()) return;
+    const el = Math.round((Date.now() - t0) / 1000);
     const st = await helperReq('status', 2500);
     if (run !== waitRun || wc.isDestroyed()) return;
+    let txt;
     if (st && st.helper) {
+      noHelper = 0;
       if (!conf().pdsHelperSeen) cfg.save({ pdsHelperSeen: true });
       if (st.ready) {
-        await sleep(400); wc.executeJavaScript('window.__pvbWaitDone&&window.__pvbWaitDone()').catch(() => {});
-        if (st.login && st.login.state === 'failed' && st.login.err) pdsNote(st.login.err, 15000);
+        await sleep(400); done(wc, st.login && st.login.state === 'failed' && st.login.err ? st.login.err : '');
         return;
       }
-      const lgs = st.login && ['wait', 'typing', 'sent'].includes(st.login.state);
-      wc.executeJavaScript(`window.__pvbHelper=true;window.__pvbWaitText&&window.__pvbWaitText(${JSON.stringify(lgs ? 'pds meldet sich an …' : st.pds ? 'pds wird auf volle Größe gebracht …' : 'pds öffnet sich …')})`).catch(() => {});
+      const lg = st.login || {}, lgs = ['wait', 'typing', 'sent'].includes(lg.state);
+      txt = (lgs ? 'pds meldet sich an …' : st.pds ? 'pds wird auf volle Größe gebracht …' : 'pds öffnet sich …') + ` (${el} s · Helfer ${st.version || '?'}${lg.state ? ' · Anmeldung: ' + lg.state : ''})`;
+      const key = (st.pds ? 'p' : '-') + (lg.state || '');
+      if (key !== last) { last = key; log('pds-Start:', el + ' s', 'Helfer', st.version, 'pds offen:', !!st.pds, 'fertig:', !!st.ready, 'Anmeldung:', lg.state || '-', lg.err || ''); }
+    } else {
+      noHelper++;
+      txt = noHelper > 8 ? `Der Helfer in der VM antwortet nicht (${el} s) – pds selbst öffnet sich trotzdem` : 'pds öffnet sich …';
+      if (noHelper === 9) log('pds-Start: Helfer antwortet nicht');
     }
+    if (el >= 60) {                                    // nicht ewig warten: Ladebildschirm weg, damit man sieht, was in der VM los ist
+      log('pds-Start: nach 60 s ohne „fertig“ – Ladebildschirm ausgeblendet');
+      done(wc, st && st.helper ? 'pds ist nach 60 Sekunden noch nicht fertig – ' + (st.pds ? 'das Fenster ist offen, aber nicht auf voller Größe oder noch bei der Anmeldung.' : 'der Helfer sieht kein pds-Fenster.') + ' Ladebildschirm ausgeblendet.' : 'Der Helfer in der VM antwortet nicht – Ladebildschirm ausgeblendet.');
+      return;
+    }
+    wc.executeJavaScript(`window.__pvbHelper=true;window.__pvbWaitText&&window.__pvbWaitText(${JSON.stringify(txt)})`).catch(() => {});
     await sleep(1000);
   }
 }

@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.9', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'pds-Ladebildschirm hängt nicht mehr: zeigt, was der Helfer in der VM meldet, lässt sich wegklicken und verschwindet spätestens nach 60 Sekunden mit Hinweis' }
+  ] },
   { v: '1.6.8', d: '01.12.2026', items: [
     { t: 'fehler', s: 'Nach einem Neustart der pds-VM wartet der pds-Tab auf Windows („Die pds-VM startet neu …“) und verbindet sich danach selbst – statt im Ladebildschirm zu hängen' }
   ] },
