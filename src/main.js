@@ -446,21 +446,29 @@ function vcomFill(wc) {
     if(!/(^|\\.)meteocontrol\\.(de|com)$/i.test(location.hostname))return;
     var set=function(el,v){if(!el||!v||el.value)return;var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
     var vis=function(el){return el&&el.offsetParent!==null&&!el.disabled&&!el.readOnly};
-    // nur im Anmeldeformular: ohne sichtbares Passwortfeld wird nichts angefasst (sonst landeten die Daten in Suchfeldern usw.)
+    // nur in der Anmeldung: Passwortfeld sichtbar, oder ein Feld „Benutzername“ (VCOM fragt in zwei Schritten: erst Name + Weiter, dann Passwort)
+    var USR=/user|benutzer|login|e-?mail|anmelde/i;
+    var label=function(x){var t=[x.name,x.id,x.autocomplete,x.placeholder,x.getAttribute('aria-label')];if(x.id){var l=document.querySelector('label[for="'+x.id+'"]');if(l)t.push(l.textContent)}var lb=x.closest('label');if(lb)t.push(lb.textContent);return t.join(' ')};
+    var press=function(scope,key){var last=+(sessionStorage.getItem(key)||0);if(Date.now()-last<60000)return;sessionStorage.setItem(key,String(Date.now()));   // je Schritt höchstens einmal pro Minute – kein Endlos-Versuch
+      setTimeout(function(){var b=[].slice.call(scope.querySelectorAll('button,input[type=submit]')).filter(vis).filter(function(x){return /anmelden|login|log in|sign in|weiter|next|continue|fortfahren/i.test(x.textContent||x.value||'')})[0]||scope.querySelector('button[type=submit],input[type=submit]');
+        var f=scope.tagName==='FORM'?scope:null;if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();},400)};
     var fill=function(){var pw=[].slice.call(document.querySelectorAll('input[type=password]')).filter(vis)[0];
-      if(!pw)return false;
+      var texts=[].slice.call(document.querySelectorAll('input[type=text],input[type=email],input:not([type])')).filter(vis);
+      if(!pw){                                                                     // Schritt 1: nur Benutzername
+        if(texts.length>2)return false;
+        var u1=texts.filter(function(x){return USR.test(label(x))})[0];if(!u1)return false;
+        set(u1,U);
+        if(AUTO&&u1.value)press(u1.form||u1.closest('form')||document,'pvbVcomAuto1');
+        return false};                                                              // weiter beobachten – gleich kommt das Passwortfeld
       var scope=pw.form||pw.closest('form,[class*=login i],[id*=login i],[class*=auth i]')||document;
       var cand=[].slice.call(scope.querySelectorAll('input[autocomplete=username],input[type=email],input[name*=user i],input[id*=user i],input[name*=login i],input[name*=mail i],input[type=text]')).filter(vis).filter(function(x){return x!==pw});
       var us=cand[0];
       if(!us){var all=[].slice.call(scope.querySelectorAll('input')).filter(vis);var i=all.indexOf(pw);if(i>0&&/^(text|email|)$/.test(all[i-1].type||''))us=all[i-1]}
-      if(us)set(us,U);if(pw)set(pw,P);
-      if(pw&&AUTO&&pw.value&&(!us||us.value)){var last=+(sessionStorage.getItem('pvbVcomAuto')||0);
-        if(Date.now()-last>60000){sessionStorage.setItem('pvbVcomAuto',String(Date.now()));   // höchstens einmal pro Minute – kein Endlos-Versuch bei falschem Passwort
-          setTimeout(function(){var f=pw.form;var b=(f||document).querySelector('button[type=submit],input[type=submit]')||[].slice.call((f||document).querySelectorAll('button')).filter(vis).filter(function(x){return /anmelden|login|log in|sign in|weiter/i.test(x.textContent||x.value||'')})[0];
-            if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();},400)}}
-      return !!pw};
+      if(us)set(us,U);set(pw,P);
+      if(AUTO&&pw.value&&(!us||us.value))press(scope,'pvbVcomAuto2');
+      return true};
     if(fill())return;var n=0,mo=new MutationObserver(function(){if(fill()||++n>200)mo.disconnect()});
-    mo.observe(document.documentElement,{childList:true,subtree:true});setTimeout(function(){mo.disconnect()},20000);
+    mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});setTimeout(function(){mo.disconnect()},30000);
   })(${JSON.stringify(user)},${JSON.stringify(pw)},${auto})`).catch(() => {});
 }
 

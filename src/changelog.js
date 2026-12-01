@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.5.2', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'VCOM-Anmeldung in zwei Schritten: Benutzername wird wieder eingetragen und „Weiter“ gedrückt, danach das Passwort' }
+  ] },
   { v: '1.5.1', d: '01.12.2026', items: [
     { t: 'fehler', s: 'VCOM-Zugangsdaten werden nur noch im Anmeldefenster eingetragen, nicht mehr in Such- und andere Felder' }
   ] },
