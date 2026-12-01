@@ -9,7 +9,7 @@
 #   /pending                 Stand der Dateien, die gerade vom Mac kommen
 #   /login-setup             kleines Fenster zum Hinterlegen der pds-Anmeldung oeffnen (Passwort bleibt in der VM)
 # Ausserdem bringt er das pds-Hauptfenster einmal auf volle Groesse (das Anmeldefenster nicht)
-# und meldet pds automatisch an, wenn eine Anmeldung hinterlegt ist.
+# und meldet pds automatisch an, wenn eine Anmeldung hinterlegt ist. Wird diese Datei ersetzt, startet er sich selbst neu.
 # Das Passwort liegt verschluesselt (Windows, nur dieses Benutzerkonto) in %LOCALAPPDATA%\PV-Board\pds-anmeldung.xml.
 param([switch]$Einrichten)
 
@@ -344,7 +344,17 @@ function Handle($c) {
 $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Any, $Port)
 try { $l.Start() } catch { exit }
 $tick = [DateTime]::MinValue
+$self = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc; $selfTick = Get-Date
 while ($true) {
+  if (((Get-Date) - $selfTick).TotalSeconds -ge 3) {   # Datei ersetzt (Update)? Dann mit der neuen Fassung neu starten
+    $selfTick = Get-Date
+    $t = (Get-Item -LiteralPath $PSCommandPath).LastWriteTimeUtc
+    if ($t -ne $self) {
+      Start-Sleep -Seconds 1; $l.Stop()
+      Start-Process powershell.exe -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '"') -WindowStyle Hidden
+      exit
+    }
+  }
   if ($l.Pending()) { Handle ($l.AcceptTcpClient()) } else { Start-Sleep -Milliseconds 150 }
   if (((Get-Date) - $tick).TotalMilliseconds -ge 1000) { $tick = Get-Date; AutoMax; CheckPending; AutoLogin }
 }
