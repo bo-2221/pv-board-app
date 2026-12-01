@@ -446,10 +446,13 @@ function vcomFill(wc) {
     if(!/(^|\\.)meteocontrol\\.(de|com)$/i.test(location.hostname))return;
     var set=function(el,v){if(!el||!v||el.value)return;var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
     var vis=function(el){return el&&el.offsetParent!==null&&!el.disabled&&!el.readOnly};
+    // nur im Anmeldeformular: ohne sichtbares Passwortfeld wird nichts angefasst (sonst landeten die Daten in Suchfeldern usw.)
     var fill=function(){var pw=[].slice.call(document.querySelectorAll('input[type=password]')).filter(vis)[0];
-      var cand=[].slice.call(document.querySelectorAll('input[autocomplete=username],input[type=email],input[name*=user i],input[id*=user i],input[name*=login i],input[name*=mail i],input[type=text]')).filter(vis);
+      if(!pw)return false;
+      var scope=pw.form||pw.closest('form,[class*=login i],[id*=login i],[class*=auth i]')||document;
+      var cand=[].slice.call(scope.querySelectorAll('input[autocomplete=username],input[type=email],input[name*=user i],input[id*=user i],input[name*=login i],input[name*=mail i],input[type=text]')).filter(vis).filter(function(x){return x!==pw});
       var us=cand[0];
-      if(pw&&!us){var all=[].slice.call(document.querySelectorAll('input')).filter(vis);var i=all.indexOf(pw);if(i>0)us=all[i-1]}
+      if(!us){var all=[].slice.call(scope.querySelectorAll('input')).filter(vis);var i=all.indexOf(pw);if(i>0&&/^(text|email|)$/.test(all[i-1].type||''))us=all[i-1]}
       if(us)set(us,U);if(pw)set(pw,P);
       if(pw&&AUTO&&pw.value&&(!us||us.value)){var last=+(sessionStorage.getItem('pvbVcomAuto')||0);
         if(Date.now()-last>60000){sessionStorage.setItem('pvbVcomAuto',String(Date.now()));   // höchstens einmal pro Minute – kein Endlos-Versuch bei falschem Passwort

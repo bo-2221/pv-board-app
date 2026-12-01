@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.5.1', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'VCOM-Zugangsdaten werden nur noch im Anmeldefenster eingetragen, nicht mehr in Such- und andere Felder' }
+  ] },
   { v: '1.5.0', d: '01.12.2026', items: [
     { t: 'neu', s: 'Mitteilungen in Farben: rot dringend, gelb beobachten, grün wieder in Ordnung, blau allgemein' },
     { t: 'neu', s: 'Mehrere Ausfälle bzw. mehrere „wieder in Ordnung“ kommen als eine Sammelkarte mit einer Zeile je Anlage' },
