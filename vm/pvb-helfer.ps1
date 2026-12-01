@@ -8,13 +8,14 @@
 #   /select?name=..&size=..  warten, bis die Datei vom Mac in B:\ liegt, dann Dateifenster mit der Datei markiert oeffnen
 #   /pending                 Stand der Dateien, die gerade vom Mac kommen
 #   /login-setup             kleines Fenster zum Hinterlegen der pds-Anmeldung oeffnen (Passwort bleibt in der VM)
+#   /pds-close               pds sauber beenden (Rueckfrage bestaetigen) - vor dem Herunterfahren der VM
 # Ausserdem bringt er das pds-Hauptfenster einmal auf volle Groesse (das Anmeldefenster nicht)
 # und meldet pds automatisch an, wenn eine Anmeldung hinterlegt ist. Wird diese Datei ersetzt, startet er sich selbst neu.
 # Das Passwort liegt verschluesselt (Windows, nur dieses Benutzerkonto) in %LOCALAPPDATA%\PV-Board\pds-anmeldung.xml.
 param([switch]$Einrichten)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Version = '1.5'
+$Version = '1.6'
 $LoginFile = Join-Path $env:LOCALAPPDATA 'PV-Board\pds-anmeldung.xml'
 $LogFile = Join-Path $env:TEMP 'pvb-helfer.log'
 function HLog($t) {
@@ -124,6 +125,16 @@ public static class PvbWin {
     }
   }
   // Benutzername und Passwort eintragen und "Anmelden" druecken. Bricht ab, sobald ein anderes Fenster vorne ist.
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void CloseWin(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+  // Rueckfrage von pds (z. B. "letzten Benutzer schliessen?", "wirklich beenden?"): nach vorne holen, Eingabe = vorausgewaehlter Knopf
+  public static bool PressEnter(IntPtr h) {
+    if (!FrontWin(h)) return false;
+    System.Threading.Thread.Sleep(250);
+    if (GetForegroundWindow() != h) return false;
+    Tap(0x0D);
+    return true;
+  }
   public static string TypeLogin(IntPtr h, string user, string pw) {
     if (!FrontWin(h)) return "nicht nach vorne";
     System.Threading.Thread.Sleep(350);
@@ -271,6 +282,19 @@ function LoginWindow {
   if (-not $c -and $seen.Count -and ((Get-Date) - $script:diagAt).TotalSeconds -gt 60) { $script:diagAt = Get-Date; HLog ('pds-Fenster, aber keins passt als Anmeldung: ' + ($seen -join ', ')) }
   $c
 }
+# Rueckfrage-Fenster von pds: sichtbar, kein Hauptfenster, nicht das Anmeldefenster
+function PdsDialog($skip) {
+  $pids = @(Get-Process | Where-Object { $_.SessionId -eq $me -and $_.ProcessName -match '^(javaw?|pds.*)$' } | ForEach-Object { [uint32]$_.Id })
+  if (-not $pids.Count) { return $null }
+  foreach ($h in [PvbWin]::Visible()) {
+    if (-not ($pids -contains [PvbWin]::Pid($h))) { continue }
+    if ($skip -and $h.ToInt64() -eq $skip) { continue }
+    if (Maximizable $h) { continue }
+    $z = [PvbWin]::Size($h)
+    if ($z[0] -ge 150 -and $z[1] -ge 80) { return $h }
+  }
+  $null
+}
 function AutoLogin {
   $cfg = LoadLogin
   if (-not $cfg -or -not $cfg.Auto) {
@@ -280,6 +304,15 @@ function AutoLogin {
   if ($script:lg.state -eq 'off') { $script:lg.state = 'idle'; HLog ('Anmeldung hinterlegt fuer ' + $cfg.User) }
   $h = LoginWindow; $k = if ($h) { $h.ToInt64() } else { 0 }
   if ($script:lg.state -eq 'sent') {
+    if (-not $script:lg.dlg -and ((Get-Date) - $script:lg.sentAt).TotalSeconds -ge 1.5) {   # pds fragt nach (z. B. letzten Benutzer schliessen) - mit dem vorausgewaehlten Ja bestaetigen
+      $d = PdsDialog $script:lg.h
+      if ($d) {
+        $script:lg.dlg = $true; $z = [PvbWin]::Size($d)
+        $ok = [PvbWin]::PressEnter($d)
+        HLog ('Rueckfrage von pds "' + [PvbWin]::Title($d) + '" ' + $z[0] + 'x' + $z[1] + ' mit Eingabe bestaetigt: ' + $ok)
+        $script:lg.sentAt = Get-Date; return
+      }
+    }
     if ($k -ne $script:lg.h) { $script:lg.state = 'ok'; $script:lg.err = ''; HLog 'Anmeldefenster ist zu - angemeldet'; return }
     if (((Get-Date) - $script:lg.sentAt).TotalSeconds -gt 15) {
       $script:lg.state = 'failed'; $script:lg.err = 'pds hat die Anmeldung nicht angenommen - bitte selbst anmelden und die hinterlegten Daten pr' + [char]0xFC + 'fen.'
@@ -291,7 +324,7 @@ function AutoLogin {
   if ((Get-Date) -lt $script:lg.block -or $script:lg.tried.ContainsKey($k)) { return }
   if ($k -ne $script:lg.h) { $z = [PvbWin]::Size($h); HLog ('Anmeldefenster gefunden: "' + [PvbWin]::Title($h) + '" ' + $z[0] + 'x' + $z[1]); $script:lg.h = $k; $script:lg.seen = Get-Date; $script:lg.state = 'wait'; return }
   if (((Get-Date) - $script:lg.seen).TotalSeconds -lt 2) { return }
-  $script:lg.tried[$k] = $true; $script:lg.state = 'typing'
+  $script:lg.tried[$k] = $true; $script:lg.state = 'typing'; $script:lg.dlg = $false
   $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($cfg.Pass)
   try { $res = [PvbWin]::TypeLogin($h, [string]$cfg.User, [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b)) }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
@@ -318,6 +351,21 @@ function Command($cmd, $q) {
       return @{ ok = $true }
     }
     'explorer-close' { CloseFiles; return @{ ok = $true } }
+    'pds-close' {
+      $mains = @(PdsWindows | Where-Object { Maximizable $_ })
+      if (-not $mains.Count) { return @{ ok = $true; open = $false } }
+      HLog 'pds wird beendet (VM faehrt herunter)'
+      foreach ($h in $mains) { [PvbWin]::CloseWin($h) }
+      $pressed = @{}; $t0 = Get-Date
+      while (((Get-Date) - $t0).TotalSeconds -lt 20) {
+        Start-Sleep -Milliseconds 400
+        if (-not @(PdsWindows).Count) { HLog 'pds ist beendet'; return @{ ok = $true; open = $true } }
+        $d = PdsDialog 0
+        if ($d -and -not $pressed.ContainsKey($d.ToInt64())) { $pressed[$d.ToInt64()] = $true; $ok = [PvbWin]::PressEnter($d); HLog ('Rueckfrage beim Beenden "' + [PvbWin]::Title($d) + '" bestaetigt: ' + $ok) }
+      }
+      HLog 'pds hat sich nach 20 s nicht beendet'
+      return @{ ok = $false; open = $true }
+    }
     'login-setup' {
       Start-Process powershell.exe -ArgumentList ('-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -Einrichten') -WindowStyle Hidden
       return @{ ok = $true }

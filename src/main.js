@@ -773,9 +773,18 @@ async function askQuit() {
   });
   if (r.response === 2) return;
   if (r.response === 1) { quitting = true; app.quit(); return; }
+  await pdsCloseFirst();
   startCountdown(mins);
 }
 
+// vor dem Herunterfahren der VM pds sauber beenden – sonst fragt pds beim nächsten Start nach dem „letzten Benutzer“
+async function pdsCloseFirst() {
+  if (!pdsOn() || pds.phase !== 'ready' || !views.pds) return;
+  pds.tmp = 'pds wird beendet …'; sendState();
+  const r = await helperReq('pds-close', 25000);
+  pds.tmp = ''; sendState();
+  log('pds vor dem Herunterfahren beenden:', r ? (r.ok ? (r.open === false ? 'war nicht offen' : 'beendet') : 'nicht beendet') : 'Helfer antwortet nicht');
+}
 function startCountdown(mins) {
   pds.used = false; setPds('off');                                // zuerst: sonst hält die Neu-verbinden-Automatik das Trennen für einen Abbruch
   if (views.pds) views.pds.webContents.loadURL('about:blank');   // Guacamole-Verbindung trennen

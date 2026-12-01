@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.10', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'Beenden mit Herunterfahren der VM schließt pds vorher sauber – pds fragt beim nächsten Start nicht mehr nach dem „letzten Benutzer“' },
+    { t: 'besser', s: 'Fragt pds bei der automatischen Anmeldung trotzdem nach (z. B. nach einem Absturz), bestätigt der Helfer (ab 1.6) das vorausgewählte „Ja“' }
+  ] },
   { v: '1.6.9', d: '01.12.2026', items: [
     { t: 'fehler', s: 'pds-Ladebildschirm hängt nicht mehr: zeigt, was der Helfer in der VM meldet, lässt sich wegklicken und verschwindet spätestens nach 60 Sekunden mit Hinweis' }
   ] },
