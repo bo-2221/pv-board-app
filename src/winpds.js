@@ -38,9 +38,10 @@ function onLine(l) {
   if (!l) return;
   if (l.startsWith('state ')) {
     const m = /^state (\w+) (\d+) ?(.*)$/.exec(l); if (!m) return;
-    handlers.state && handlers.state(m[1], m[3] || '');
+    handlers.state && handlers.state(m[1], m[3] || '', m[2]);
   } else if (l === 'fg') handlers.fg && handlers.fg();
   else if (l === 'min') handlers.min && handlers.min();
+  else if (l.startsWith('login ')) handlers.login && handlers.login(l.slice(6));
   else if (l.startsWith('log ')) log('pds-Andocken:', l.slice(4));
 }
 
@@ -72,6 +73,8 @@ const setApp = (hwnd, bar) => send(`app ${hwnd} ${bar}`);
 function dock(on) { if (sent.dock === on) return; sent.dock = on; send(on ? 'dock' : 'undock'); }
 function noTitle(on) { if (sent.notitle === on) return; sent.notitle = on; send('notitle ' + (on ? 1 : 0)); }
 const front = () => send('front');
+const b64 = v => Buffer.from(String(v), 'utf8').toString('base64');
+const login = (u, p) => send(`login ${b64(u)} ${b64(p)}`);   // nur über die lokale Verbindung zum Helfer, nichts wird gespeichert
 const scan = () => send('scan');
 function stop() { stopped = true; if (!proc) return; send('exit'); const p = proc; setTimeout(() => { try { p.kill(); } catch (e) {} }, 1500); }
 const running = () => !!proc;
@@ -99,4 +102,4 @@ function findPds() {
   return hits.sort((a, b) => (/\.lnk$/i.test(b) - /\.lnk$/i.test(a)) || a.length - b.length);
 }
 
-module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds };
+module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login };

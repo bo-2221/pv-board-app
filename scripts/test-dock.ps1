@@ -50,3 +50,53 @@ if ($out -notmatch 'state main') { $fail += 'erkennen' }
 if ($out -notmatch 'released') { $fail += 'freigeben' }
 if ($fail.Count) { throw ('Fehlgeschlagen: ' + ($fail -join ', ')) }
 Write-Host 'Andocken klappt'
+
+# --- Automatische Anmeldung: nachgebautes Anmeldefenster (Prozessname enthaelt "pds"), Passwort mit Sonderzeichen ---
+$U = 'markus.test'; $P = 'P' + [char]0xE4 + '$s@1+{x}%~^(y)'
+$res = Join-Path $env:RUNNER_TEMP 'login-res.txt'
+$lf = @"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+`$f = New-Object Windows.Forms.Form; `$f.Text = 'pds Anmeldung'; `$f.FormBorderStyle = 'FixedDialog'; `$f.MaximizeBox = `$false; `$f.StartPosition = 'Manual'; `$f.Bounds = New-Object Drawing.Rectangle 200,100,480,600
+`$u = New-Object Windows.Forms.TextBox; `$u.Location = New-Object Drawing.Point 40,300; `$u.Width = 380
+`$p = New-Object Windows.Forms.TextBox; `$p.Location = New-Object Drawing.Point 40,360; `$p.Width = 380; `$p.UseSystemPasswordChar = `$true
+`$b = New-Object Windows.Forms.Button; `$b.Text = 'Anmelden'; `$b.Location = New-Object Drawing.Point 320,420
+`$b.Add_Click({ [IO.File]::WriteAllText('$res', `$u.Text + '|' + `$p.Text, [Text.Encoding]::UTF8); `$f.Close() })
+`$f.Controls.AddRange(@(`$u, `$p, `$b)); `$f.AcceptButton = `$b
+`$f.Add_Shown({ `$f.Activate(); `$p.Focus() })
+[Windows.Forms.Application]::Run(`$f)
+"@
+$lfFile = Join-Path $env:RUNNER_TEMP 'loginform.ps1'; [IO.File]::WriteAllText($lfFile, $lf, [Text.Encoding]::UTF8)
+$pdsPs = Join-Path $env:RUNNER_TEMP 'pds-test.exe'; Copy-Item "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" $pdsPs -Force
+function LoginForm { Remove-Item $res -ErrorAction SilentlyContinue; $x = Start-Process $pdsPs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $lfFile -PassThru; Start-Sleep -Seconds 3; $x }
+function Check($name) { for ($i = 0; $i -lt 30 -and -not (Test-Path $res); $i++) { Start-Sleep -Milliseconds 200 }
+  $got = if (Test-Path $res) { [IO.File]::ReadAllText($res, [Text.Encoding]::UTF8) } else { '(nichts)' }
+  Write-Host "$name eingetragen: $($got.Split('|')[0]) / Passwort $(if ($got -eq "$U|$P") { 'stimmt' } else { 'FALSCH' })"
+  $got -eq "$U|$P" }
+
+# 1) Windows-Helfer pvb-dock
+$lp = LoginForm
+$h = [Diagnostics.Process]::Start($psi)
+$b64 = { param($s) [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) }
+Start-Sleep -Seconds 1
+$h.StandardInput.WriteLine('login ' + (& $b64 $U) + ' ' + (& $b64 $P))
+$ok1 = Check 'pvb-dock'
+$h.StandardInput.WriteLine('exit'); $h.StandardInput.Close(); [void]$h.WaitForExit(5000)
+$o = $h.StandardOutput.ReadToEnd(); $o -split "`n" | ForEach-Object { if ($_.Trim()) { Write-Host ('> ' + $_.Trim()) } }
+Stop-Process -Id $lp.Id -Force -ErrorAction SilentlyContinue
+if (-not $ok1) { throw 'pvb-dock: Anmeldung falsch eingetragen' }
+
+# 2) Helfer in der VM (pvb-helfer.ps1): Syntax pruefen, C#-Teil bauen, gleiche Anmeldung eintippen
+$hp = Join-Path $PWD 'vm\pvb-helfer.ps1'
+$err = $null; [void][Management.Automation.Language.Parser]::ParseFile($hp, [ref]$null, [ref]$err)
+if ($err.Count) { throw ('pvb-helfer.ps1: ' + ($err | ForEach-Object { $_.Message + ' (Zeile ' + $_.Extent.StartLineNumber + ')' }) -join '; ') }
+$src = [IO.File]::ReadAllText($hp); $i0 = $src.IndexOf("Add-Type @'") + 11; $cs = $src.Substring($i0, $src.IndexOf("'@", $i0) - $i0)
+Add-Type -TypeDefinition $cs
+$lp = LoginForm
+$win = $null
+foreach ($w in [PvbWin]::Visible()) { if ([PvbWin]::Title($w) -eq 'pds Anmeldung') { $win = $w } }
+if (-not $win) { throw 'Anmeldefenster nicht gefunden' }
+$r = [PvbWin]::TypeLogin($win, $U, $P); Write-Host "pvb-helfer TypeLogin: '$r'"
+$ok2 = Check 'pvb-helfer'
+Stop-Process -Id $lp.Id -Force -ErrorAction SilentlyContinue
+if (-not $ok2) { throw 'pvb-helfer: Anmeldung falsch eingetragen' }
+Write-Host 'Anmeldung klappt'

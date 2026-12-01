@@ -1,0 +1,11 @@
+name: Andock-Test
+on:
+  push:
+    branches: [login-test]
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./scripts/test-dock.ps1
