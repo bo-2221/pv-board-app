@@ -154,7 +154,7 @@ public static class PvbDock {
     if (il < 0 || il > 40) il = 0; if (it < 0 || it > 40) it = 0; if (ir < 0 || ir > 40) ir = 0; if (ib < 0 || ib > 40) ib = 0;
     int nx = x - il, ny = y - it, nw = w + il + ir, nh = h + it + ib;
     if (!force && wr.L == nx && wr.T == ny && wr.R - wr.L == nw && wr.B - wr.T == nh) return;
-    Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
+    if (debug) Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
     SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | 0x4000);
   }
 
@@ -184,6 +184,8 @@ public static class PvbDock {
   }
 
   static void Cmd(string line) {
+    int k0 = 0; while (k0 < line.Length && !(line[k0] >= 'a' && line[k0] <= 'z')) k0++;   // unsichtbare Zeichen am Anfang (z. B. BOM) ueberspringen
+    line = line.Substring(k0);
     string[] a = line.Trim().Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
     if (a.Length == 0) return;
     switch (a[0]) {
