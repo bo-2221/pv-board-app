@@ -154,7 +154,7 @@ public static class PvbDock {
     if (il < 0 || il > 40) il = 0; if (it < 0 || it > 40) it = 0; if (ir < 0 || ir > 40) ir = 0; if (ib < 0 || ib > 40) ib = 0;
     int nx = x - il, ny = y - it, nw = w + il + ir, nh = h + it + ib;
     if (!force && wr.L == nx && wr.T == ny && wr.R - wr.L == nw && wr.B - wr.T == nh) return;
-    if (debug) Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
+    Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
     SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | 0x4000);
   }
 

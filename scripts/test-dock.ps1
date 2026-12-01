@@ -25,14 +25,14 @@ Write-Host "vorher: $($v -join ' ')"
 $psi = New-Object Diagnostics.ProcessStartInfo $exe
 $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
 $h = [Diagnostics.Process]::Start($psi)
-$h.StandardInput.WriteLine('debug'); $h.StandardInput.WriteLine("app $($v[0]) 44"); $h.StandardInput.WriteLine('dock'); Start-Sleep -Milliseconds 500; $h.StandardInput.WriteLine('debug')
+$h.StandardInput.WriteLine("app $($v[0]) 44"); $h.StandardInput.WriteLine('dock'); Start-Sleep -Milliseconds 300; $h.StandardInput.WriteLine('debug')
 Start-Sleep -Seconds 2
 $v = (Get-Content $info).Split(' ')
 Write-Host "angedockt: $($v -join ' ')"
 $ok = [Math]::Abs([int]$v[5] - [int]$v[1]) -le 10 -and [Math]::Abs([int]$v[6] - ([int]$v[2] + 44)) -le 10 -and [Math]::Abs([int]$v[7] - [int]$v[3]) -le 20
 $h.StandardInput.WriteLine('exit'); $h.StandardInput.Close()
 if (-not $h.WaitForExit(10000)) { $h.Kill(); throw 'Helfer endet nicht' }
-$out = $h.StandardOutput.ReadToEnd(); Write-Host $out
+$out = $h.StandardOutput.ReadToEnd(); Write-Host '--- Ausgabe ---'; $out -split "`n" | ForEach-Object { Write-Host ('> ' + $_) }
 Stop-Process -Id $fp.Id -Force -ErrorAction SilentlyContinue
 if ($out -notmatch 'state main') { throw 'Testfenster wurde nicht als pds erkannt' }
 if ($out -notmatch 'released') { throw 'Helfer hat nicht sauber beendet' }
