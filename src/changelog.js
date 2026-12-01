@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.12', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'pds wird beim Beenden auch dann sauber geschlossen, wenn du vorher nicht im pds-Tab warst – die App zeigt dafür kurz den pds-Tab' },
+    { t: 'besser', s: 'pds-Ansicht hat auch im Hintergrund schon die richtige Größe' }
+  ] },
   { v: '1.6.11', d: '01.12.2026', items: [
     { t: 'fehler', s: 'VM-Helfer 1.6: antwortet wieder sofort (seit 1.5 war seine Antwort zu groß – „Helfer antwortet nicht“, Ladebildschirm hing)' },
     { t: 'fehler', s: 'Leere Zeile „Protokoll des Helfers“ in den Einstellungen ausgeblendet' }

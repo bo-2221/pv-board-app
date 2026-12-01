@@ -231,6 +231,7 @@ function layout() {
     const show = v === cur;
     v.setVisible(show);
     if (show) v.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
+    else if (v === views.pds) v.setBounds({ x: 0, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) });   // pds auch im Hintergrund in voller Größe (Guacamole/VM-Sitzung)
   }
   sendState();
   winSync();
@@ -780,7 +781,9 @@ async function askQuit() {
 // vor dem Herunterfahren der VM pds sauber beenden – sonst fragt pds beim nächsten Start nach dem „letzten Benutzer“
 async function pdsCloseFirst() {
   if (!pdsOn() || pds.phase !== 'ready' || !views.pds) return;
-  pds.tmp = 'pds wird beendet …'; sendState();
+  pds.tmp = 'pds wird beendet …';
+  if (active !== 'pds') { showTab('pds'); await sleep(1500); }   // die VM-Sitzung nimmt Tastendrücke erst an, wenn der pds-Tab zu sehen war
+  sendState();
   const r = await helperReq('pds-close', 25000);
   pds.tmp = ''; sendState();
   log('pds vor dem Herunterfahren beenden:', r ? (r.ok ? (r.open === false ? 'war nicht offen' : 'beendet') : 'nicht beendet') : 'Helfer antwortet nicht');
