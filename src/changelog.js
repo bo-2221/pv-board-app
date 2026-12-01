@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.5', d: '01.12.2026', items: [
+    { t: 'besser', s: 'Mac: „Beenden“ schließt die App sichtbar ganz – kein Dock-Symbol und keine Mitteilungen mehr; nur die VM fährt nach der Wartezeit im Hintergrund herunter. Öffnest du PV-Board vorher wieder, bleibt die VM an' }
+  ] },
   { v: '1.6.4', d: '01.12.2026', items: [
     { t: 'fehler', s: 'Mac: Beenden klappt wieder – die App hat das eigene Trennen der VM-Verbindung für einen Abbruch gehalten und neu verbunden' },
     { t: 'besser', s: 'Nochmal Beenden während der Wartezeit fährt die VM sofort herunter und schließt die App, statt nichts zu tun' }

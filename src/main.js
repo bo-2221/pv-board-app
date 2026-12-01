@@ -7,6 +7,7 @@ const cfg = require('./config');
 const pve = require('./pve');
 const updater = require('./updater');
 const notify = require('./notify');
+{ const show = notify.show; notify.show = c => (countdown ? undefined : show(c)); }   // nach „Beenden“ (Wartezeit bis zum Herunterfahren) keine Mitteilungen mehr
 const changelog = require('./changelog');
 
 const IS_MAC = process.platform === 'darwin';
@@ -755,6 +756,8 @@ function startCountdown(mins) {
   if (views.pds) views.pds.webContents.loadURL('about:blank');   // Guacamole-Verbindung trennen
   if (!mins) return shutdownAndQuit();
   win.hide();
+  if (IS_MAC) app.dock.hide();                                    // App wirkt beendet: kein Dock-Symbol, kein Cmd+Tab – öffnet man sie wieder, bleibt die VM an
+  log('Beenden: VM wird in', mins, 'Minuten heruntergefahren');
   const until = Date.now() + mins * 60000;
   const tick = () => { const left = Math.ceil((until - Date.now()) / 60000); if (IS_MAC) app.dock.setBadge(left > 0 ? String(left) : ''); };
   tick();
@@ -764,7 +767,8 @@ function startCountdown(mins) {
 function cancelCountdown() {
   if (!countdown) return false;
   clearTimeout(countdown.timer); clearInterval(countdown.tick); countdown = null;
-  if (IS_MAC) app.dock.setBadge('');
+  log('Wieder geöffnet: VM bleibt an');
+  if (IS_MAC) { app.dock.show(); app.dock.setBadge(''); }
   applyBadge();
   win.show();
   pdsBoot();
