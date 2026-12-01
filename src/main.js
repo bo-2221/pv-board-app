@@ -455,6 +455,12 @@ async function pdsReconnect(why) {
     setPds('reconnect', 'Die Verbindung zur pds-VM war unterbrochen und wird wiederhergestellt …');
     const st = await pve.vmStatus().catch(() => null);
     if (st && st !== 'running') { reconn.busy = false; reconn.tries = 0; return pdsBoot(); }   // VM ist aus: ganz normal starten
+    if (!(await pve.waitRdp(5000))) {                       // VM startet gerade neu (z. B. Neustart im Proxmox): auf Windows warten statt Guacamole ins Leere laden
+      views.pds.webContents.loadURL('about:blank').catch(() => {});
+      const ok = await pve.waitRdp(300000, s => setPds('reconnect', 'Die pds-VM startet neu – Windows wird hochgefahren …', s));
+      if (!ok) throw new Error('Windows in der VM meldet sich nicht');
+      await sleep(8000);                                    // Anmeldedienste von Windows kurz anlaufen lassen
+    }
     const url = await pve.guacClientUrl();
     pds.reconnecting = true;
     await views.pds.webContents.loadURL('about:blank').catch(() => {});   // neu laden erzwingen (nur der Teil nach # wäre sonst gleich)

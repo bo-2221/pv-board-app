@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.8', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'Nach einem Neustart der pds-VM wartet der pds-Tab auf Windows („Die pds-VM startet neu …“) und verbindet sich danach selbst – statt im Ladebildschirm zu hängen' }
+  ] },
   { v: '1.6.7', d: '01.12.2026', items: [
     { t: 'besser', s: 'Einstellungen → pds & VM → pds-Anmeldung zeigt das Protokoll des Helfers in der VM (gefundenes Anmeldefenster, Eintippen, Ergebnis)' }
   ] },
