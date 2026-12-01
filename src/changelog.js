@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.4.5', d: '01.12.2026', items: [
+    { t: 'besser', s: 'Knöpfe in den Mitteilungen springen beim Darüberfahren nicht mehr' }
+  ] },
   { v: '1.4.4', d: '01.12.2026', items: [
     { t: 'fehler', s: 'Mitteilungen verschwinden nicht mehr kurz, wenn die Maus darüber und wieder weg geht' },
     { t: 'besser', s: 'Mitteilungen: Knöpfe und Karte leuchten deutlich auf, wenn die Maus darauf ist' }
