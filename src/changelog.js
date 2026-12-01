@@ -1,6 +1,11 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.6', d: '01.12.2026', items: [
+    { t: 'neu', s: 'Update-Fenster: Klick auf „Update auf …“ zeigt in der Mitte, was neu ist – je Version, auch wenn du mehrere übersprungen hast' },
+    { t: 'neu', s: '„Beim Beenden installieren“: Update wird gleich geladen und erst beim Beenden der App eingespielt' },
+    { t: 'neu', s: 'Installation im Startcheck-Stil: Laden, Prüfen, Installieren, Neustart – danach „Version … installiert“ im Startcheck' }
+  ] },
   { v: '1.6.5', d: '01.12.2026', items: [
     { t: 'besser', s: 'Mac: „Beenden“ schließt die App sichtbar ganz – kein Dock-Symbol und keine Mitteilungen mehr; nur die VM fährt nach der Wartezeit im Hintergrund herunter. Öffnest du PV-Board vorher wieder, bleibt die VM an' }
   ] },

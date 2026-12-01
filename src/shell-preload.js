@@ -26,9 +26,12 @@ contextBridge.exposeInMainWorld('pvb', {
   pdsLoginStatus: () => ipcRenderer.invoke('pds-login-status'),
   pdsLoginSetup: () => ipcRenderer.invoke('pds-login-setup'),
   updateInstall: () => ipcRenderer.send('update-install'),
+  updateOpen: () => ipcRenderer.invoke('update-open'),
+  updateClose: () => ipcRenderer.send('update-close'),
+  updateRun: mode => ipcRenderer.send('update-run', mode),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {
-    const ok = ['state', 'open-settings', 'close-settings'];
+    const ok = ['state', 'open-settings', 'close-settings', 'update-error'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

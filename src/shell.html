@@ -147,6 +147,33 @@
   .splash .rw.info .st{border-color:#5a6270}.splash .rw.info .st::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:#9fb0c4}
   .splash .pg{height:3px;border-radius:2px;background:#24395e;margin-top:16px;overflow:hidden}.splash .pg i{display:block;height:100%;width:0;background:#efbd30;border-radius:2px;transition:width .5s ease}
   .splash .vs{position:absolute;bottom:18px;font-size:11.5px;color:#5f7290;letter-spacing:.04em}
+  /* Update-Fenster (B) und Installation im Startcheck-Stil */
+  .ud{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;-webkit-app-region:no-drag}
+  .ud.show{display:flex}
+  .ud .bgi{position:absolute;left:0;right:0;top:44px;bottom:0;background:#eef2f6 center top/cover no-repeat}
+  .ud .dimm{position:absolute;inset:0;background:rgba(10,18,32,.55);backdrop-filter:blur(2px)}
+  .ud .dl{position:relative;width:740px;max-width:calc(100vw - 40px);height:470px;max-height:calc(100vh - 80px);display:flex;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.45);overflow:hidden;color:#1e2a3a;animation:udIn .25s cubic-bezier(.2,.9,.3,1.1) both}
+  @keyframes udIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+  .ud .lft{width:236px;flex:none;background:linear-gradient(170deg,#1a2c4b,#24395e);color:#fff;padding:22px 20px;display:flex;flex-direction:column;overflow:hidden}
+  .ud .uic{width:42px;height:42px;border-radius:11px;background:rgba(255,255,255,.1);display:grid;place-items:center}.ud .uic svg{width:24px;height:24px;stroke:#efbd30;fill:none;stroke-width:2;stroke-linecap:round}
+  .ud .lft small{color:#9fb0c4;font-size:12px}.ud .big{font-size:30px;font-weight:800;color:#efbd30;margin:2px 0}
+  .ud .tlv{margin:20px 0 0;position:relative}.ud .tlv::before{content:"";position:absolute;left:3px;top:6px;bottom:8px;width:2px;background:rgba(255,255,255,.15)}
+  .ud .tlv div{position:relative;font-size:12px;color:#c8d3e2;margin:0 0 10px;padding-left:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ud .tlv div::before{content:"";position:absolute;left:0;top:4px;width:8px;height:8px;border-radius:50%;background:#efbd30}
+  .ud .tlv div.cur{color:#9fb0c4}.ud .tlv div.cur::before{background:#7f8fa5}
+  .ud .rgt{flex:1;display:flex;flex-direction:column;min-width:0}
+  .ud .rh{padding:20px 22px 6px}.ud .rh h3{margin:0;font-size:17px}.ud .rh small{color:#6a7a8e;font-size:12.5px}
+  .ud .scr{flex:1;overflow:auto;padding:0 22px 10px}
+  .ud .vg{margin:14px 0 2px;font:700 12px system-ui;color:#3c4a5e;display:flex;gap:8px;align-items:baseline}.ud .vg span{color:#8a97a8;font-weight:500}
+  .ud ul{list-style:none;margin:0;padding:0}.ud li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid #eef1f4;font-size:13px;line-height:1.45}.ud li:first-child{border-top:0}
+  .ud .t{flex:none;font:700 10.5px system-ui;border-radius:5px;padding:2px 7px;margin-top:1px;min-width:46px;text-align:center}
+  .ud .t.neu{background:#e3f1ff;color:#1f5fb4}.ud .t.besser{background:#e6f6ec;color:#22744a}.ud .t.fehler{background:#fdeaea;color:#b03030}
+  .ud .er{margin:10px 22px 0;padding:9px 12px;border-radius:9px;background:#fdeaea;color:#b03030;font-size:12.5px}.ud .er:empty{display:none}
+  .ud .ft{display:flex;align-items:center;gap:8px;padding:14px 20px;background:#f6f8fa;border-top:1px solid #e6eaef}.ud .ft .gap{flex:1;color:#6a7a8e;font-size:12px}
+  .ub{height:32px;padding:0 14px;border-radius:8px;border:1px solid #cfd6df;background:#fff;color:#1e2a3a;font:600 13px system-ui;cursor:pointer}.ub:hover{border-color:#9fb0c4}
+  .ub.pri{background:#1a2c4b;border-color:#1a2c4b;color:#fff}.ub.pri:hover{background:#24395e}.ub[hidden]{display:none}
+  .splash .vv{margin-top:16px;display:flex;gap:10px;align-items:center;font:700 13px system-ui;animation:spUp .5s .4s both}.splash .vv span{background:#24395e;border-radius:7px;padding:3px 10px;color:#9fb0c4}.splash .vv span.n{background:#efbd30;color:#13223b}.splash .vv[hidden]{display:none}
+  .splash.usp{z-index:70;-webkit-app-region:no-drag}
+
   @keyframes spPop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
   @keyframes spUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
   @keyframes spSpin{to{transform:rotate(360deg)}}
@@ -157,6 +184,7 @@
   <div class="lg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></div>
   <div class="wd">PV-<b>Board</b></div>
   <div class="sb">E.M.S. Sun Control</div>
+  <div class="vv" id="spUpdated" hidden><span class="n"></span></div>
   <div class="ck">
     <div class="rw wait" id="spBoard"><span class="st"></span>Board laden<small></small></div>
     <div class="rw wait" id="spVcom"><span class="st"></span>VCOM anmelden<small></small></div>
@@ -164,6 +192,34 @@
     <div class="pg"><i id="spBar"></i></div>
   </div>
   <div class="vs" id="spVer"></div>
+</div>
+<div class="splash usp" id="usp">
+  <div class="lg"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></div>
+  <div class="wd">PV-<b>Board</b></div>
+  <div class="sb">Update wird installiert</div>
+  <div class="vv"><span id="uFrom"></span><svg viewBox="0 0 24 24" style="width:16px;height:16px;stroke:#9fb0c4;fill:none;stroke-width:2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="n" id="uTo"></span></div>
+  <div class="ck">
+    <div class="rw" id="uLoad"><span class="st"></span>Update laden<small></small></div>
+    <div class="rw" id="uCheck"><span class="st"></span>Prüfen<small></small></div>
+    <div class="rw" id="uInst"><span class="st"></span>Installieren<small></small></div>
+    <div class="rw" id="uRestart"><span class="st"></span>PV-Board neu starten<small></small></div>
+    <div class="pg"><i id="uBar"></i></div>
+  </div>
+  <div class="vs">pds-VM bleibt an · Einstellungen bleiben erhalten</div>
+</div>
+<div class="ud" id="ud">
+  <div class="bgi" id="udBg"></div><div class="dimm" id="udDim"></div>
+  <div class="dl">
+    <div class="lft"><div class="uic"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div>
+      <small style="margin-top:16px">Neue Version</small><div class="big" id="udTo"></div><small id="udFrom"></small>
+      <div class="tlv" id="udTl"></div></div>
+    <div class="rgt">
+      <div class="rh"><h3>Das ist neu</h3><small id="udCount"></small></div>
+      <div class="er" id="udErr"></div>
+      <div class="scr" id="udList"></div>
+      <div class="ft"><button class="ub" id="udLater">Später</button><span class="gap" id="udNote"></span><button class="ub" id="udQuit">Beim Beenden installieren</button><button class="ub pri" id="udNow">Jetzt neu starten</button></div>
+    </div>
+  </div>
 </div>
 <div class="bar">
   <div class="tabs" id="tabs">
@@ -330,7 +386,43 @@ $('#bReload').onclick = () => pvb.action('reload');
 $('#bExt').onclick = () => pvb.action('external');
 $('#bSet').onclick = () => setOpen ? closeSet() : openSet();
 $('#bFiles').onclick = () => { const r = $('#bFiles').getBoundingClientRect(); pvb.pdsFiles(r.left, r.bottom + 4); };
-$('#bUpd').onclick = () => pvb.updateInstall();
+$('#bUpd').onclick = () => openUpd();
+/* Update-Fenster */
+const UT = { neu: 'Neu', besser: 'Besser', fehler: 'Fehler' };
+let udOpen = false;
+async function openUpd(err) {
+  if (udOpen && !err) return;
+  const d = await pvb.updateOpen(); if (!d) return;
+  udOpen = true;
+  $('#udBg').style.backgroundImage = d.shot ? 'url(' + d.shot + ')' : 'none';
+  $('#udTo').textContent = d.to; $('#udFrom').textContent = 'installiert ist ' + d.from;
+  const L = d.list || [];
+  $('#udTl').innerHTML = L.slice(0, 9).map(v => `<div title="${esc(v.items[0]?.s || '')}">${esc(v.v)} · ${esc((v.items[0]?.s || '').replace(/^(Windows|Mac):\s*/, '').split(/[–(,;:]/)[0].trim())}</div>`).join('') + `<div class="cur">${esc(d.from)} · installiert</div>`;
+  $('#udCount').textContent = L.length > 1 ? L.length + ' Versionen seit deinem letzten Update' : L.length ? 'Änderungen in Version ' + d.to : '';
+  $('#udList').innerHTML = L.map(v => `<div class="vg">${esc(v.v)}<span>${esc(v.d)}</span></div><ul>${v.items.map(i => `<li><span class="t ${esc(i.t)}">${UT[i.t] || esc(i.t)}</span><span>${esc(i.s)}</span></li>`).join('')}</ul>`).join('') || `<p style="color:#6a7a8e;font-size:13px">${esc(d.err || 'Keine Einträge im Verlauf.')}</p>`;
+  $('#udErr').textContent = err ? 'Das Update hat nicht geklappt: ' + err : '';
+  $('#udQuit').hidden = !!d.pending;
+  $('#udNote').textContent = d.pending ? 'Geladen – wird beim Beenden installiert' : '';
+  $('#udNow').textContent = err ? 'Erneut versuchen' : 'Jetzt neu starten';
+  $('#ud').classList.add('show');
+}
+function closeUpd(tell) { if (!udOpen) return; udOpen = false; $('#ud').classList.remove('show'); if (tell) pvb.updateClose(); }
+$('#udLater').onclick = () => closeUpd(true);
+$('#udDim').onclick = () => closeUpd(true);
+$('#udQuit').onclick = () => { closeUpd(false); pvb.updateRun('quit'); };
+$('#udNow').onclick = () => { closeUpd(false); pvb.updateRun('now'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && udOpen) closeUpd(true); });
+pvb.on('update-error', m => openUpd(String(m || 'unbekannter Fehler')));
+function renderUsp(u) {
+  const on = u.mode === 'now' && ['load', 'check', 'install', 'restart'].includes(u.phase), sp = $('#usp');
+  sp.classList.toggle('show', on); if (!on) return;
+  $('#uFrom').textContent = u.from || ''; $('#uTo').textContent = u.version || '';
+  const ord = ['load', 'check', 'install', 'restart'], k = ord.indexOf(u.phase), ids = ['#uLoad', '#uCheck', '#uInst', '#uRestart'];
+  ids.forEach((id, i) => { $(id).className = 'rw' + (i < k ? ' ok' : i === k ? ' wait' : ''); });
+  const mb = n => (n / 1048576).toFixed(0);
+  $('#uLoad small').textContent = u.total ? (k > 0 ? mb(u.total) + ' MB' : mb(u.got) + ' von ' + mb(u.total) + ' MB') : (k === 0 ? (u.pct || 0) + ' %' : '');
+  $('#uBar').style.width = (k === 0 ? (u.pct || 0) * 0.6 : [60, 60, 80, 100][k]) + '%';
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 $('#sub').addEventListener('click', e => {
   const x = e.target.closest('[data-vx]'); if (x) { e.stopPropagation(); return pvb.vcomClose(+x.dataset.vx); }
@@ -415,6 +507,7 @@ function renderSplash() {
   const parts = [b.board, b.vcom !== 'wait'].concat(st.pdsEnabled ? [ph === 'ready' || ['error', 'unreachable', 'nocfg', 'wlogin', 'woff', 'werror'].includes(ph)] : []);
   $('#spBar').style.width = (parts.filter(Boolean).length / parts.length * 100) + '%';
   $('#spVer').textContent = 'Version ' + (b.version || '');
+  const su = $('#spUpdated'); su.hidden = !b.updated; if (b.updated) su.querySelector('span').textContent = 'Version ' + b.updated + ' installiert';
 }
 
 function render() {
@@ -443,8 +536,9 @@ function render() {
   const u = st.update || {}, bu = $('#bUpd');
   bu.hidden = !u.version;
   bu.disabled = !!u.busy;
-  bu.textContent = u.busy ? `Update wird geladen … ${u.pct || 0} %` : u.err ? `Update ${u.version} – erneut versuchen` : `Update auf ${u.version}`;
-  bu.title = u.err || 'Neue Version laden und PV-Board neu starten (die pds-VM bleibt an)';
+  bu.textContent = u.busy ? `Lädt ${u.version} · ${u.pct || 0} %` : u.pending ? `${u.pending} beim Beenden` : u.err ? `Update ${u.version} – erneut versuchen` : `Update auf ${u.version}`;
+  renderUsp(u);
+  bu.title = u.err || 'Was ist neu – und installieren (die pds-VM bleibt an)';
   const files = !!(st.isMac && st.pdsEnabled && st.active === 'pds' && ph === 'ready' && !setOpen);
   $('#bFiles').hidden = !files; $('#tabPds').classList.toggle('joined', files);
   const showPanel = !setOpen && st.active === 'pds' && ph !== 'ready';

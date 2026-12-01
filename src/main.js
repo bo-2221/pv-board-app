@@ -49,7 +49,8 @@ let settingsOpen = false;
 let quitting = false;        // App beendet sich wirklich
 let countdown = null;        // { timer, tick, until }
 const pds = { phase: 'off', msg: '', secs: 0, used: false, managed: false, booting: false };
-const upd = { version: '', rel: null, busy: false, pct: 0, err: '' };
+const upd = { version: '', rel: null, busy: false, pct: 0, err: '', phase: '', mode: '', got: 0, total: 0, pending: null };
+let modalOpen = false;          // Update-Fenster offen: Ansichten ausblenden
 
 const conf = () => cfg.load();
 const pdsOn = () => IS_MAC && !!conf().pdsEnabled;
@@ -126,7 +127,9 @@ function bootStart() {
   prepWhatsNew();
   const u = +conf().updatedAt || 0;
   if (whatsNew) setTimeout(showWhatsNew, u && Date.now() - u < 180000 ? 2500 : 4500);
-  if (u && Date.now() - u < 180000) { cfg.save({ updatedAt: 0 }); boot.on = false; return; }
+  if (conf().updatedTo === app.getVersion()) boot.updated = app.getVersion();   // im Startcheck „Version … installiert“ zeigen
+  if (conf().updatedTo) cfg.save({ updatedTo: '' });
+  if (u && Date.now() - u < 180000) cfg.save({ updatedAt: 0 });
   const iv = setInterval(() => { if (!boot.on || boot.leaving) return clearInterval(iv); bootVcomProbe(); bootCheck(); }, 700);
 }
 function bootVcomProbe() {
@@ -222,7 +225,7 @@ function repaint() {
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
-  const cur = boot.on || settingsOpen || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
+  const cur = boot.on || settingsOpen || modalOpen || updInstalling() || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
   const top = BAR_H + (active === 'vcom' ? SUB_H : 0);
   for (const v of allViews()) {
     const show = v === cur;
@@ -253,8 +256,8 @@ function sendState() {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsTabOn(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
-    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err },
-    boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion() } : null
+    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err, phase: upd.phase, mode: upd.mode, got: upd.got, total: upd.total, pending: upd.pending ? upd.pending.version : '', from: app.getVersion() },
+    boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion(), updated: boot.updated || '' } : null
   });
 }
 
@@ -977,14 +980,51 @@ async function updateCheck(manual) {
     return r ? { ok: true, msg: 'Version ' + r.version + ' ist verfügbar' } : { ok: true, msg: 'PV-Board ' + app.getVersion() + ' ist aktuell' };
   } catch (e) { if (manual) return { ok: false, msg: e.message }; return null; }
 }
-async function updateInstall() {
+const updInstalling = () => upd.mode === 'now' && ['load', 'check', 'install', 'restart'].includes(upd.phase);
+// Update: Laden → Prüfen → Installieren → Neustart. mode 'now' = gleich neu starten, 'quit' = laden und beim Beenden installieren
+async function updateRun(mode) {
   if (!upd.rel || upd.busy) return;
-  upd.busy = true; upd.pct = 0; upd.err = ''; sendState();
-  cfg.save({ updatedAt: Date.now() });                // nach dem Neustart keine Startanimation
+  const rel = upd.rel, ver = upd.version;
+  cfg.save({ notesSeen: ver });
+  modalOpen = false;
+  upd.busy = true; upd.err = ''; upd.mode = mode; upd.pct = 0; upd.got = 0; upd.total = 0;
+  let last = 0;
   try {
-    await updater.install(upd.rel, p => { upd.pct = p; sendState(); }, () => { quitting = true; app.quit(); });   // VM bleibt beim Update an
-  } catch (e) { upd.busy = false; upd.err = e.message; sendState(); }
+    let dl = upd.pending && upd.pending.version === ver ? upd.pending : null;
+    if (!dl) {
+      upd.phase = 'load'; layout();
+      dl = await updater.download(rel, (p, got, total) => { upd.pct = p; upd.got = got; upd.total = total; if (Date.now() - last > 120) { last = Date.now(); sendState(); } });
+      upd.pct = 100; upd.phase = 'check'; sendState();
+      if (mode === 'now') await sleep(500);
+      dl = await updater.verify(dl);
+    }
+    if (mode === 'quit') { upd.pending = dl; upd.busy = false; upd.phase = ''; upd.mode = ''; layout(); log('Update', ver, 'geladen – wird beim Beenden installiert'); return; }
+    upd.phase = 'install'; sendState(); await sleep(700);
+    cfg.save({ updatedAt: Date.now(), updatedTo: ver });
+    updater.apply(dl, true);
+    upd.pending = null;
+    upd.phase = 'restart'; sendState(); await sleep(900);
+    log('Update auf', ver, '– Neustart');
+    quitting = true; app.quit();                               // VM bleibt beim Update an
+  } catch (e) {
+    upd.busy = false; upd.phase = ''; upd.mode = ''; upd.err = e.message; layout(); log('Update fehlgeschlagen:', e.message);
+    win?.webContents.send('update-error', e.message);
+  }
 }
+async function updateInstall() { return updateRun('now'); }
+// Update-Fenster: Änderungen der neuen Version und ein Bild der aktuellen Ansicht als Hintergrund
+ipcMain.handle('update-open', async () => {
+  if (!upd.rel) return null;
+  let shot = '';
+  try { const v = curView(); if (v && v.getVisible?.()) { const im = await v.webContents.capturePage(); shot = 'data:image/jpeg;base64,' + im.resize({ width: Math.min(1400, im.getSize().width) }).toJPEG(70).toString('base64'); } } catch (e) {}
+  modalOpen = true; layout();
+  let list = [], err = '';
+  try { list = (await updater.notes(upd.rel)).filter(v => cmpVer(v.v, app.getVersion()) > 0 && cmpVer(v.v, upd.version) <= 0); }
+  catch (e) { err = 'Die Änderungen ließen sich gerade nicht laden (' + e.message + ').'; }
+  return { from: app.getVersion(), to: upd.version, list, err, shot, pending: upd.pending ? upd.pending.version : '' };
+});
+ipcMain.on('update-close', () => { modalOpen = false; layout(); });
+ipcMain.on('update-run', (_e, mode) => updateRun(mode === 'quit' ? 'quit' : 'now'));
 
 /* ---------------- Menü ---------------- */
 function buildMenu() {
@@ -1102,6 +1142,7 @@ function prepWhatsNew() {
   const cur = app.getVersion(), last = conf().lastVersion || '', upd = +conf().updatedAt || 0;
   if (last !== cur) cfg.save({ lastVersion: cur });
   if (conf().heldVersion) { cfg.save({ heldVersion: '' }); return; }      // nach „Zurück zu Version …“ keine Neu-Karte
+  if (conf().notesSeen === cur) return;                                    // im Update-Fenster schon gesehen
   if (!(last && cmpVer(cur, last) > 0) && !(!last && upd && Date.now() - upd < 180000)) return;
   const items = changelog.filter(v => cmpVer(v.v, cur) <= 0 && (!last || cmpVer(v.v, last) > 0)).flatMap(v => v.items);
   if (items.length) whatsNew = { cur, items };
@@ -1169,14 +1210,20 @@ app.on('before-quit', e => {
 });
 
 app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });
-app.on('will-quit', () => { if (winpds) winpds.stop(); });   // pds wieder freigeben (Titelleiste zurück usw.)
+app.on('will-quit', () => {
+  if (winpds) winpds.stop();
+  if (upd.pending) {                                     // „Beim Beenden installieren“: jetzt ersetzen, ohne Neustart
+    try { cfg.save({ updatedAt: Date.now(), updatedTo: upd.pending.version, notesSeen: upd.pending.version }); updater.apply(upd.pending, false); log('Update', upd.pending.version, 'wird beim Beenden installiert'); } catch (e) { log('Update beim Beenden:', e.message); }
+    upd.pending = null;
+  }
+});   // pds wieder freigeben (Titelleiste zurück usw.)
 
 /* ---------------- pds als Tab unter Windows ---------------- */
 // pds läuft als eigenes Programm. pvb-dock (winpds.js) legt sein Fenster genau in den Inhaltsbereich der App.
 const wp = { state: 'none', startT: null, pending: null, wantShow: false, started: 0, auto: false, wasReady: false, msgT: null };
 function winSync() {
   if (!IS_WIN || !winpds || !winpds.running()) return;
-  winpds.dock(winPdsOn() && active === 'pds' && !settingsOpen && !boot.on && pds.phase === 'ready');
+  winpds.dock(winPdsOn() && active === 'pds' && !settingsOpen && !modalOpen && !updInstalling() && !boot.on && pds.phase === 'ready');
   winpds.noTitle(!!conf().pdsWinNoTitle);
 }
 function winPdsInit() {

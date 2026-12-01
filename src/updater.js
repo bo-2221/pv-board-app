@@ -83,31 +83,72 @@ async function release(version) {
 
 const sh = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
-// lädt herunter, ersetzt die App nach dem Beenden und startet sie neu; ruft quit() auf
-async function install(rel, onProgress, quit) {
+// 1. Laden – onProgress(prozent, geladen, gesamt)
+async function download(rel, onProgress) {
   const token = cfg.getSecret('ghToken');
   const asset = pickAsset(rel);
   if (!asset) throw new Error('Keine passende Datei im Release gefunden');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pvboard-update-'));
   const file = path.join(dir, asset.name);
-  await ghGet(`https://api.github.com/repos/${REPO}/releases/assets/${asset.id}`, { token, accept: 'application/octet-stream', file, onProgress });
+  const total = +asset.size || 0;
+  await ghGet(`https://api.github.com/repos/${REPO}/releases/assets/${asset.id}`, { token, accept: 'application/octet-stream', file,
+    onProgress: p => onProgress?.(p, Math.round(total * p / 100), total) });
+  return { dir, file, asset, version: String(rel.tag_name).replace(/^v/, '') };
+}
 
+// 2. Prüfen – vollständig geladen? (am Mac auch entpacken und die App darin finden)
+async function verify(dl) {
+  const size = fs.statSync(dl.file).size;
+  if (dl.asset.size && size !== dl.asset.size) throw new Error(`Download unvollständig (${size} von ${dl.asset.size} Bytes) – bitte erneut versuchen`);
+  if (IS_MAC) {
+    await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', dl.file, dl.dir], e => e ? rej(new Error('Entpacken fehlgeschlagen – Datei beschädigt?')) : res()));
+    dl.app = fs.readdirSync(dl.dir).find(n => n.endsWith('.app'));
+    if (!dl.app) throw new Error('Im Update fehlt die App');
+  }
+  return dl;
+}
+
+// 3. Installieren – ersetzt die App, sobald PV-Board beendet ist; relaunch: danach wieder starten
+function apply(dl, relaunch) {
   if (IS_MAC) {
     const appPath = path.resolve(app.getPath('exe'), '..', '..', '..');   // …/PV-Board.app
     if (!appPath.endsWith('.app')) throw new Error('Update nur in der installierten App möglich');
-    await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', file, dir], e => e ? rej(new Error('Entpacken fehlgeschlagen')) : res()));
-    const newApp = fs.readdirSync(dir).find(n => n.endsWith('.app'));
-    if (!newApp) throw new Error('Im Update fehlt die App');
-    const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done; rm -rf ${sh(appPath)} && /usr/bin/ditto ${sh(path.join(dir, newApp))} ${sh(appPath)}; /usr/bin/xattr -cr ${sh(appPath)}; /usr/bin/open ${sh(appPath)}; rm -rf ${sh(dir)}`;
+    const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done; rm -rf ${sh(appPath)} && /usr/bin/ditto ${sh(path.join(dl.dir, dl.app))} ${sh(appPath)}; /usr/bin/xattr -cr ${sh(appPath)};${relaunch ? ' /usr/bin/open ' + sh(appPath) + ';' : ''} rm -rf ${sh(dl.dir)}`;
     spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   } else if (process.env.PORTABLE_EXECUTABLE_FILE) {
     const target = process.env.PORTABLE_EXECUTABLE_FILE;
-    const script = `ping -n 4 127.0.0.1 >nul & move /y "${file}" "${target}" & start "" "${target}"`;
+    const script = `ping -n 4 127.0.0.1 >nul & move /y "${dl.file}" "${target}"${relaunch ? ` & start "" "${target}"` : ''}`;
     spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } else {
-    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();   // Installer übernimmt, App wird beendet
+    spawn(dl.file, relaunch ? ['/S', '--force-run'] : ['/S'], { detached: true, stdio: 'ignore' }).unref();   // Windows-Setup still im Hintergrund
   }
+}
+
+// alles in einem (für „Zu dieser Version zurück“): laden, prüfen, ersetzen, neu starten
+async function install(rel, onProgress, quit) {
+  const dl = await verify(await download(rel, onProgress));
+  apply(dl, true);
   quit();
 }
 
-module.exports = { check, install, release, cmpVer };
+// Änderungsverlauf der neuen Version (src/changelog.js im Release-Stand) – nur Daten, in einer leeren Umgebung gelesen
+const notesCache = new Map();
+async function notes(rel) {
+  const tag = String(rel.tag_name);
+  if (notesCache.has(tag)) return notesCache.get(tag);
+  const token = cfg.getSecret('ghToken');
+  const src = await new Promise((resolve, reject) => {
+    https.get(`https://api.github.com/repos/${REPO}/contents/src/changelog.js?ref=${encodeURIComponent(tag)}`,
+      { headers: { 'User-Agent': 'PV-Board-App', Accept: 'application/vnd.github.raw', Authorization: 'Bearer ' + token }, timeout: 15000 }, res => {
+        if (res.statusCode !== 200) { res.resume(); return reject(new Error('Verlauf nicht gefunden (' + res.statusCode + ')')); }
+        let b = ''; res.setEncoding('utf8'); res.on('data', d => { b += d; }); res.on('end', () => resolve(b));
+      }).on('timeout', function () { this.destroy(new Error('GitHub nicht erreichbar')); }).on('error', reject);
+  });
+  const ctx = { module: { exports: null } };
+  require('vm').runInNewContext(src, ctx, { timeout: 200 });
+  const list = Array.isArray(ctx.module.exports) ? ctx.module.exports.map(v => ({ v: String(v.v), d: String(v.d || ''), items: (v.items || []).map(i => ({ t: String(i.t), s: String(i.s) })) })) : [];
+  notesCache.set(tag, list);
+  return list;
+}
+
+module.exports = { check, install, release, cmpVer, download, verify, apply, notes };

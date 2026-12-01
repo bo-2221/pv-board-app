@@ -34,6 +34,8 @@ const DEFAULTS = {
   pdsFileDir: '',                     // Dateien aus pds (B:\\Download) hier speichern – leer = Downloads
   pdsHelperSeen: false,
   updatedAt: 0,
+  updatedTo: '',                      // auf diese Version wurde gerade aktualisiert (Startcheck zeigt „installiert“)
+  notesSeen: '',                      // Änderungen dieser Version schon im Update-Fenster gesehen
   lastVersion: '',                    // zuletzt gestartete Version (für „Neu in Version …“)
   seenVersion: '',
   heldVersion: '',                    // gerade per Verlauf auf eine ältere Version zurückgekehrt                    // bis zu dieser Version ist der Verlauf gelesen                       // Zeitpunkt des letzten App-Updates (danach keine Startanimation)               // pds-Helfer in der VM hat schon einmal geantwortet
