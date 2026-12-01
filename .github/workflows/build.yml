@@ -25,6 +25,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: pds-Andock-Helfer bauen (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/test-dock.ps1 -BuildOnly
+      - name: pds-Andock-Helfer ausprobieren (Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: ./scripts/test-dock.ps1
       - run: npm install
       - run: npm run ${{ matrix.cmd }}
         env:

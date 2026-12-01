@@ -1,6 +1,13 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.0', d: '02.12.2026', items: [
+    { t: 'neu', s: 'Windows: pds als Tab – das pds-Fenster liegt genau unter der Reiterleiste und wandert beim Verschieben und Vergrößern mit' },
+    { t: 'neu', s: 'Windows: pds startet beim Öffnen der App mit (abschaltbar), mit „pds wird gestartet“, bis das Fenster da ist' },
+    { t: 'neu', s: 'Windows: pds-Links und „in pds öffnen“ aus dem Board landen direkt im pds-Tab – der extra pds-Helfer ist dafür nicht mehr nötig' },
+    { t: 'neu', s: 'Windows: rote Zahl der dringenden Alarme am Symbol in der Taskleiste' },
+    { t: 'neu', s: 'Windows: pds auf Wunsch ohne eigene Titelleiste (Einstellungen → pds)' }
+  ] },
   { v: '1.5.2', d: '01.12.2026', items: [
     { t: 'fehler', s: 'VCOM-Anmeldung in zwei Schritten: Benutzername wird wieder eingetragen und „Weiter“ gedrückt, danach das Passwort' }
   ] },

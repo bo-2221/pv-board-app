@@ -1,0 +1,275 @@
+// PV-Board: pds-Fenster in die App einpassen (Windows). C# 5, nur ASCII.
+// Wird von der App einmal zu pvb-dock-<hash>.exe kompiliert und ueber stdin/stdout gesteuert.
+// Befehle (je Zeile): app <hwnd> <leisteDip> | dock | undock | notitle 0|1 | front | scan | exit
+// Meldungen: state main|login|none <hwnd> <titel> | fg | min | log <text>
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+public static class PvbDock {
+  delegate bool EnumProc(IntPtr h, IntPtr p);
+  delegate void WinEventProc(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder b, int n);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool f);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern void keybd_event(byte v, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint a, uint b, IntPtr mod, WinEventProc f, uint pid, uint tid, uint fl);
+  [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint a, uint b);
+  [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+  [DllImport("user32.dll")] static extern UIntPtr SetTimer(IntPtr h, UIntPtr id, uint ms, IntPtr f);
+  [DllImport("user32.dll")] static extern bool PostThreadMessage(uint tid, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern void PostQuitMessage(int c);
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
+
+  const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_NOOWNERZORDER = 0x200;
+  const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_MAXIMIZEBOX = 0x00010000;
+  const uint WM_TIMER = 0x113, WM_APP = 0x8000;
+
+  static readonly object lk = new object();
+  static readonly Queue<string> q = new Queue<string>();
+  static uint mainTid;
+  static IntPtr app = IntPtr.Zero, pds = IntPtr.Zero, login = IntPtr.Zero, lastFg = IntPtr.Zero;
+  static int barDip = 44, origStyle = 0, scanCount = 0;
+  static bool docked = false, noTitle = false, styled = false, minByUs = false, busy = false, quit = false;
+  static string lastState = "";
+  static readonly Dictionary<uint, string> pname = new Dictionary<uint, string>();
+  static WinEventProc hookFn;
+  static bool moveHook = false;
+
+  static void Out(string s) { lock (lk) { try { Console.Out.WriteLine(s); Console.Out.Flush(); } catch { } } }
+  static string Title(IntPtr h) { StringBuilder b = new StringBuilder(300); GetWindowTextW(h, b, 300); return b.ToString(); }
+  static string Clean(string s) { return s.Replace("\r", " ").Replace("\n", " "); }
+
+  static string Proc(uint pid) {
+    string n;
+    if (pname.TryGetValue(pid, out n)) return n;
+    n = "";
+    try { n = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); } catch { }
+    if (pname.Count > 400) pname.Clear();
+    pname[pid] = n;
+    return n;
+  }
+  static bool IsPdsProc(string n) { return n == "javaw" || n == "java" || (n.Contains("pds") && !n.Contains("pv-board") && !n.Contains("pvb")); }
+  static bool LoginTitle(string t) { string l = t.ToLowerInvariant(); return l.Contains("anmeld") || l.Contains("login") || l.Contains("passwort") || l.Contains("password"); }
+
+  // pds-Hauptfenster und Anmeldefenster suchen
+  static void Scan() {
+    if (pds != IntPtr.Zero && !IsWindow(pds)) { pds = IntPtr.Zero; styled = false; minByUs = false; }
+    IntPtr best = IntPtr.Zero, cand = IntPtr.Zero, lg = IntPtr.Zero;
+    if (pds == IntPtr.Zero) {
+      EnumWindows(delegate (IntPtr w, IntPtr l) {
+        if (!IsWindowVisible(w) || w == app) return true;
+        string t = Title(w); if (t.Length == 0) return true;
+        uint pid; GetWindowThreadProcessId(w, out pid);
+        string pn = Proc(pid);
+        bool byTitle = t.StartsWith("pds Software", StringComparison.OrdinalIgnoreCase);
+        if (!byTitle && !IsPdsProc(pn)) return true;
+        bool owned = GetWindow(w, 4) != IntPtr.Zero;
+        int st = GetWindowLong(w, GWL_STYLE);
+        RECT r; GetWindowRect(w, out r);
+        bool big = IsIconic(w) || IsZoomed(w) || (r.R - r.L >= 700 && r.B - r.T >= 500);
+        bool main = !owned && !LoginTitle(t) && big && (st & WS_MAXIMIZEBOX) != 0 && (st & WS_THICKFRAME) != 0;
+        if (main && byTitle && best == IntPtr.Zero) best = w;
+        else if (main && cand == IntPtr.Zero) cand = w;
+        else if (!main && lg == IntPtr.Zero) lg = w;
+        return true;
+      }, IntPtr.Zero);
+      pds = best != IntPtr.Zero ? best : cand;
+      if (pds != IntPtr.Zero) {
+        origStyle = GetWindowLong(pds, GWL_STYLE); ApplyStyle();
+        if (app != IntPtr.Zero) {
+          Place(true);
+          if (docked) { Raise(); Front(pds); }
+          else { Below(); if (GetForegroundWindow() == pds && !IsIconic(app)) Front(app); }   // neu geoeffnetes pds nicht ueber das Board legen
+        }
+        lastFg = GetForegroundWindow();
+      }
+    }
+    login = pds == IntPtr.Zero ? lg : IntPtr.Zero;
+    string s = pds != IntPtr.Zero ? "main " + pds.ToInt64() + " " + Clean(Title(pds)) : login != IntPtr.Zero ? "login " + login.ToInt64() + " " + Clean(Title(login)) : "none 0";
+    string key = s.Split(' ')[0] + " " + s.Split(' ')[1];
+    if (key != lastState) { lastState = key; Out("state " + s); }
+  }
+
+  static void ApplyStyle() {
+    if (pds == IntPtr.Zero) return;
+    if (noTitle && !styled) {
+      origStyle = GetWindowLong(pds, GWL_STYLE);
+      SetWindowLong(pds, GWL_STYLE, origStyle & ~WS_CAPTION & ~WS_THICKFRAME);
+      styled = true;
+      SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+      Place(true);
+    } else if (!noTitle && styled) {
+      int cur = GetWindowLong(pds, GWL_STYLE);
+      SetWindowLong(pds, GWL_STYLE, cur | (origStyle & (WS_CAPTION | WS_THICKFRAME)));
+      styled = false;
+      SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+      Place(true);
+    }
+  }
+
+  // pds genau in den Inhaltsbereich der App legen (unter die Reiterleiste)
+  static void Place(bool force) {
+    if (pds == IntPtr.Zero || app == IntPtr.Zero || !IsWindow(app) || IsIconic(app) || IsIconic(pds)) return;
+    if (IsZoomed(pds)) ShowWindow(pds, 9);
+    RECT cr; if (!GetClientRect(app, out cr)) return;
+    POINT p0 = new POINT(); if (!ClientToScreen(app, ref p0)) return;
+    double scale = 1.0;
+    try { uint d = GetDpiForWindow(app); if (d > 0) scale = d / 96.0; } catch { }
+    int top = (int)Math.Round(barDip * scale);
+    int x = p0.X, y = p0.Y + top, w = cr.R - cr.L, h = cr.B - cr.T - top;
+    if (w < 50 || h < 50) return;
+    RECT wr; GetWindowRect(pds, out wr);
+    RECT fb; int il = 0, it = 0, ir = 0, ib = 0;
+    try { if (DwmGetWindowAttribute(pds, 9, out fb, Marshal.SizeOf(typeof(RECT))) == 0) { il = fb.L - wr.L; it = fb.T - wr.T; ir = wr.R - fb.R; ib = wr.B - fb.B; } } catch { }
+    if (il < 0 || il > 40) il = 0; if (it < 0 || it > 40) it = 0; if (ir < 0 || ir > 40) ir = 0; if (ib < 0 || ib > 40) ib = 0;
+    int nx = x - il, ny = y - it, nw = w + il + ir, nh = h + it + ib;
+    if (!force && wr.L == nx && wr.T == ny && wr.R - wr.L == nw && wr.B - wr.T == nh) return;
+    SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | 0x4000);
+  }
+
+  static void Raise() { if (pds != IntPtr.Zero) SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+  static void Below() { if (pds != IntPtr.Zero && app != IntPtr.Zero) SetWindowPos(pds, app, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+
+  static bool Front(IntPtr h) {
+    if (h == IntPtr.Zero) return false;
+    if (IsIconic(h)) ShowWindow(h, 9);
+    uint dummy; IntPtr fg = GetForegroundWindow();
+    uint fgT = GetWindowThreadProcessId(fg, out dummy), tgT = GetWindowThreadProcessId(h, out dummy), me = GetCurrentThreadId();
+    AttachThreadInput(me, fgT, true); AttachThreadInput(me, tgT, true);
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    BringWindowToTop(h); SetForegroundWindow(h);
+    AttachThreadInput(me, fgT, false); AttachThreadInput(me, tgT, false);
+    lastFg = GetForegroundWindow();
+    return lastFg == h;
+  }
+
+  // alles wieder so, wie pds es selbst hatte
+  static void Release() {
+    if (pds != IntPtr.Zero && IsWindow(pds)) {
+      if (styled) { noTitle = false; ApplyStyle(); }
+      if (minByUs && IsIconic(pds)) ShowWindow(pds, 9);
+    }
+    docked = false; minByUs = false;
+  }
+
+  static void Cmd(string line) {
+    string[] a = line.Trim().Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+    if (a.Length == 0) return;
+    switch (a[0]) {
+      case "app":
+        long hv; if (a.Length > 1 && long.TryParse(a[1], out hv)) app = new IntPtr(hv);
+        int bd; if (a.Length > 2 && int.TryParse(a[2], out bd)) barDip = bd;
+        if (!moveHook && app != IntPtr.Zero) { uint apid; GetWindowThreadProcessId(app, out apid); SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookFn, apid, 0, 0); moveHook = true; }   // nur Bewegungen der App
+        Place(true); break;
+      case "dock":
+        docked = true; Scan();
+        if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); }
+        break;
+      case "undock":
+        docked = false; Below(); break;
+      case "notitle":
+        noTitle = a.Length > 1 && a[1] == "1"; ApplyStyle(); break;
+      case "front":
+        Scan(); if (pds != IntPtr.Zero) { if (docked) { Place(true); Raise(); } Front(pds); } else if (login != IntPtr.Zero) Front(login);
+        break;
+      case "scan":
+        lastState = ""; Scan(); break;
+      case "exit":
+        Release(); quit = true; PostQuitMessage(0); break;
+    }
+  }
+
+  static void Tick() {
+    if (busy) return;
+    busy = true;
+    try {
+      while (true) {
+        string c = null;
+        lock (lk) { if (q.Count > 0) c = q.Dequeue(); }
+        if (c == null) break;
+        try { Cmd(c); } catch (Exception ex) { Out("log Befehl " + c + ": " + Clean(ex.Message)); }
+        if (quit) return;
+      }
+      if (++scanCount >= 8) { scanCount = 0; Scan(); }
+      if (pds == IntPtr.Zero || app == IntPtr.Zero) return;
+      if (!IsWindow(app)) { Release(); return; }
+      if (IsIconic(app)) {
+        if (!minByUs && !IsIconic(pds)) { ShowWindow(pds, 7); minByUs = true; }
+        return;
+      }
+      if (minByUs) { minByUs = false; if (IsIconic(pds)) ShowWindow(pds, 4); Place(true); if (docked) Raise(); else Below(); }
+      if (docked && IsIconic(pds)) { docked = false; Out("min"); }
+      IntPtr fg = GetForegroundWindow();
+      if (IsZoomed(pds)) { ShowWindow(pds, 9); Place(true); }
+      if (!(fg == pds && (GetAsyncKeyState(0x01) & 0x8000) != 0)) Place(false);   // pds wird gerade gezogen: erst nach dem Loslassen zurueckholen
+      if (fg != lastFg) {
+        lastFg = fg;
+        if (docked && fg == app) Raise();
+        else if (!docked && fg == pds) Out("fg");
+      }
+    } catch (Exception ex) { Out("log " + Clean(ex.Message)); }
+    finally { busy = false; }
+  }
+
+  static void OnEvent(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time) {
+    if (ev == 0x800B && (h != app || obj != 0)) return;   // nur Bewegungen des App-Fensters
+    Tick();
+  }
+
+  public static void Main(string[] args) {
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { try { SetProcessDPIAware(); } catch { } }
+    mainTid = GetCurrentThreadId();
+    Thread rd = new Thread(delegate () {
+      try {
+        string l;
+        while ((l = Console.In.ReadLine()) != null) { lock (lk) q.Enqueue(l); PostThreadMessage(mainTid, WM_APP, IntPtr.Zero, IntPtr.Zero); }
+      } catch { }
+      lock (lk) q.Enqueue("exit");                       // App beendet: pds wieder freigeben
+      PostThreadMessage(mainTid, WM_APP, IntPtr.Zero, IntPtr.Zero);
+    });
+    rd.IsBackground = true; rd.Start();
+    hookFn = OnEvent;
+    SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, hookFn, 0, 0, 0);       // Vordergrund gewechselt
+    SetWinEventHook(0x0016, 0x0017, IntPtr.Zero, hookFn, 0, 0, 0);       // minimiert / wiederhergestellt
+    SetTimer(IntPtr.Zero, UIntPtr.Zero, 60, IntPtr.Zero);
+    lastFg = GetForegroundWindow();
+    Out("log bereit");
+    Scan();
+    MSG m;
+    while (!quit && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) {
+      if (m.hwnd == IntPtr.Zero && (m.message == WM_APP || m.message == WM_TIMER)) { Tick(); continue; }
+      TranslateMessage(ref m); DispatchMessage(ref m);
+    }
+    Out("released");
+  }
+}

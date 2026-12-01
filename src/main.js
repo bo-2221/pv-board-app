@@ -10,6 +10,8 @@ const notify = require('./notify');
 const changelog = require('./changelog');
 
 const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
+const winpds = IS_WIN ? require('./winpds') : null;
 const BAR_H = 44;
 const SUB_H = 34;            // Zeile mit den VCOM-Unter-Tabs
 
@@ -50,6 +52,8 @@ const upd = { version: '', rel: null, busy: false, pct: 0, err: '' };
 
 const conf = () => cfg.load();
 const pdsOn = () => IS_MAC && !!conf().pdsEnabled;
+const winPdsOn = () => IS_WIN && conf().pdsWinTab !== false;     // Windows: pds läuft auf diesem Rechner und wird in die App eingepasst
+const pdsTabOn = () => pdsOn() || winPdsOn();
 
 /* ---------------- Fenster und Tabs ---------------- */
 // Fenstergröße vom letzten Mal – nur wenn sie noch auf einen angeschlossenen Bildschirm passt
@@ -95,6 +99,7 @@ function createWindow() {
   win.on('focus', () => setTimeout(repaint, 30));
   win.on('resize', () => { layout(); saveWinState(); });
   win.on('move', saveWinState);
+  if (IS_WIN) win.on('restore', () => winSync());
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => { layout(); saveWinState(); });
   win.on('close', e => {             // Fenster schließen = ausblenden (wie bei Mac-Programmen üblich); Beenden mit Cmd+Q
     clearTimeout(saveT);
@@ -108,6 +113,7 @@ function createWindow() {
   ensureVcom();
   setTimeout(() => vcomTabs.filter(t => !t.view).forEach((t, i) => setTimeout(() => { if (vcomTabs.includes(t)) vcomLoadTab(t); }, 3000 * (i + 1))), 4000);
   if (pdsOn()) pdsBoot();
+  if (winPdsOn()) winPdsInit();
   bootStart();
   layout();
 }
@@ -219,16 +225,18 @@ function layout() {
     if (show) v.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
   }
   sendState();
+  winSync();
 }
 
-const TAB_ORDER = () => ['board', 'vcom', ...(pdsOn() ? ['pds'] : [])];
+const TAB_ORDER = () => ['board', 'vcom', ...(pdsTabOn() ? ['pds'] : [])];
 function cycleTab(dir) { const L = TAB_ORDER(); showTab(L[(L.indexOf(active) + dir + L.length) % L.length]); }
 
 function showTab(id) {
-  if (id === 'pds' && !pdsOn()) return;
+  if (id === 'pds' && !pdsTabOn()) return;
   if (id === 'vcom') ensureVcom();
   active = id;
-  if (id === 'pds') { pds.used = true; if (pds.phase === 'ready') guacCheck(); else if (['error', 'unreachable', 'nocfg'].includes(pds.phase)) pdsBoot(); }
+  if (id === 'pds' && IS_WIN) { pds.used = true; if (pds.phase === 'woff') winPdsStart(true); else if (pds.phase === 'wlogin') winpds.front(); }
+  else if (id === 'pds') { pds.used = true; if (pds.phase === 'ready') guacCheck(); else if (['error', 'unreachable', 'nocfg'].includes(pds.phase)) pdsBoot(); }
   layout();
   const v = curView();
   if (v && v.getVisible?.()) v.webContents.focus();
@@ -237,7 +245,7 @@ function showTab(id) {
 function sendState() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send('state', {
-    active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsOn(),
+    active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsTabOn(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err },
@@ -309,7 +317,7 @@ const isLocalPds = u => u.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/i.
 function routeUrl(raw, from) {
   let u; try { u = new URL(raw); } catch (e) { return false; }
   if (isVcom(u)) { openInVcom(u.href); return true; }
-  if (isLocalPds(u)) { pdsLink(u); return true; }
+  if (isLocalPds(u)) { if (IS_WIN) winPdsLink(u); else pdsLink(u); return true; }
   if (u.protocol === 'pvb-pds:') { helperLink(raw); return true; }
   if (/^https?:$/.test(u.protocol)) {
     const boardOrigin = new URL(conf().boardUrl).origin;
@@ -362,6 +370,7 @@ function helperLink(raw) {
   if (m && m[1].toLowerCase() === 'web' && target) {
     try { const u = new URL(target); if (isVcom(u)) return openInVcom(u.href); } catch (e) {}
   }
+  if (m && m[1].toLowerCase() === 'open' && target && winPdsOn()) { try { const t = new URL(target); if (isLocalPds(t)) return winPdsLink(t); } catch (e) {} }
   if (m && m[1].toLowerCase() === 'open' && target && pdsOn()) { try { return pdsLink(new URL(target)); } catch (e) {} }
   shell.openExternal(raw);   // Windows: den installierten Helfer machen lassen
 }
@@ -382,6 +391,7 @@ function installBoardProtocol() {
   ses.protocol.handle('http', async req => {
     let u; try { u = new URL(req.url); } catch (e) { return net.fetch(req, { bypassCustomProtocolHandlers: true }); }
     if (isLocalPds(u) && pdsOn()) { pdsLink(u); return new Response('', { status: 204 }); }
+    if (isLocalPds(u) && winPdsOn()) { winPdsLink(u); return new Response('', { status: 204 }); }
     return net.fetch(req, { bypassCustomProtocolHandlers: true });
   });
 }
@@ -796,6 +806,8 @@ function pdsReadyNote() {
   const n = conf().notify || {};
   if (!n.enabled || n.pds === false || Date.now() - appStart < 20000) return;   // beim Start zeigt das schon der Startcheck
   if (win && win.isVisible() && win.isFocused() && active === 'pds') return;
+  if (IS_WIN) return notify.show({ key: 'pdsready', level: 'info', head: 'pds', title: 'pds ist bereit', sub: 'Angemeldet und im pds-Tab der App',
+    btns: [{ a: 'pds', t: 'pds öffnen', pri: true }, { a: 'later', t: 'OK' }] });
   notify.show({ key: 'pdsready', level: 'info', head: 'pds-VM', title: 'pds ist bereit', sub: 'VM ' + conf().pveVmid + ' läuft, pds ist verbunden',
     btns: [{ a: 'pds', t: 'pds öffnen', pri: true }, { a: 'later', t: 'OK' }] });
 }
@@ -852,10 +864,35 @@ function quietOk(n, offDay) {
   const p = s => { const [h, mi] = String(s || '').split(':').map(x => +x || 0); return h * 60 + mi; };
   return m >= p(n.from || '07:00') && m < p(n.to || '18:00');
 }
+let overlayN = -1;
 function applyBadge() {
-  if (!IS_MAC || countdown) return;
   const n = conf().notify || {};
-  app.dock.setBadge(n.badge !== false && almUrgent > 0 && quietOk(n, almOffDay) ? String(almUrgent) : '');
+  const c = n.badge !== false && almUrgent > 0 && quietOk(n, almOffDay) ? almUrgent : 0;
+  if (IS_MAC) { if (!countdown) app.dock.setBadge(c ? String(c) : ''); return; }
+  if (!win || win.isDestroyed() || c === overlayN) return;     // Windows: rote Zahl am Symbol in der Taskleiste
+  overlayN = c;
+  try { win.setOverlayIcon(c ? badgeIcon(c) : null, c ? c + ' dringende Alarme' : ''); } catch (e) { log('Taskleisten-Zahl:', e.message); }
+}
+// rote Zahl für die Taskleiste selbst zeichnen (16 px und 32 px)
+const GLYPH = { 0: '01110100011001110101110011000101110', 1: '00100011000010000100001000010001110', 2: '01110100010000100010001000100011111', 3: '11111000100010000010000011000101110', 4: '00010001100101010010111110001000010', 5: '11111100001111000001000011000101110', 6: '00110010001000011110100011000101110', 7: '11111000010001000100010000100001000', 8: '01110100011000101110100011000101110', 9: '01110100011000101111000010001001100', '+': '00000001000010011111001000010000000' };
+function badgeBitmap(size, txt) {
+  const b = Buffer.alloc(size * size * 4), s = size / 16, r = size / 2, cols = txt.length * 6 - 1;
+  const ox = Math.round((size - cols * s) / 2), oy = Math.round((size - 7 * s) / 2);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x + 0.5 - r, y + 0.5 - r), a = Math.max(0, Math.min(1, r - d + 0.5));
+    if (!a) continue;
+    const fx = Math.floor((x - ox) / s), fy = Math.floor((y - oy) / s), ci = Math.floor(fx / 6), col = fx % 6;
+    const on = fx >= 0 && fy >= 0 && fy < 7 && ci < txt.length && col < 5 && GLYPH[txt[ci]][fy * 5 + col] === '1';
+    const [R, G, B] = on ? [255, 255, 255] : [229, 83, 75], i = (y * size + x) * 4;
+    b[i] = Math.round(B * a); b[i + 1] = Math.round(G * a); b[i + 2] = Math.round(R * a); b[i + 3] = Math.round(255 * a);
+  }
+  return b;
+}
+function badgeIcon(n) {
+  const t = n > 9 ? '9+' : String(n);
+  const img = nativeImage.createFromBitmap(badgeBitmap(16, t), { width: 16, height: 16, scaleFactor: 1 });
+  try { img.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: badgeBitmap(32, t) }); } catch (e) {}
+  return img;
 }
 function notifyAction(a) {
   if (!win) return;
@@ -903,7 +940,7 @@ function buildMenu() {
   const tabs = [
     { label: 'Board', accelerator: 'CmdOrCtrl+1', click: () => showTab('board') },
     { label: 'VCOM', accelerator: 'CmdOrCtrl+2', click: () => showTab('vcom') },
-    ...(pdsOn() ? [{ label: 'pds', accelerator: 'CmdOrCtrl+3', click: () => showTab('pds') }] : [])
+    ...(pdsTabOn() ? [{ label: 'pds', accelerator: 'CmdOrCtrl+3', click: () => showTab('pds') }] : [])
   ];
   const t = [
     ...(IS_MAC ? [{ label: 'PV-Board', submenu: [
@@ -963,13 +1000,13 @@ ipcMain.on('notify-test', () => {
 });
 ipcMain.on('action', (_e, a) => action(a));
 ipcMain.on('settings-open', (_e, open) => { settingsOpen = !!open; layout(); });
-ipcMain.on('pds-retry', () => pdsBoot());
+ipcMain.on('pds-retry', () => { if (IS_WIN) { if (pds.phase === 'wlogin') winpds.front(); else winPdsStart(true); } else pdsBoot(); });
 ipcMain.on('update-install', () => updateInstall());
 ipcMain.handle('update-check', () => updateCheck(true));
 ipcMain.handle('settings-get', () => cfg.publicView());
 ipcMain.handle('settings-save', (_e, s) => {
   const before = conf();
-  const oldBoard = before.boardUrl, oldPds = pdsOn();
+  const oldBoard = before.boardUrl, oldPds = pdsOn(), oldWin = winPdsOn();
   if (s && s.forgetCert) s.pveFingerprint = '';
   cfg.save(s || {});
   if (s && s.ghToken) updateCheck(false);
@@ -978,7 +1015,8 @@ ipcMain.handle('settings-save', (_e, s) => {
   if (conf().boardUrl !== oldBoard) views.board.webContents.loadURL(conf().boardUrl);
   buildMenu();
   if (pdsOn() && (!oldPds || ['error', 'unreachable', 'nocfg', 'off'].includes(pds.phase))) pdsBoot();
-  if (!pdsOn() && active === 'pds') active = 'board';
+  if (IS_WIN && winPdsOn() !== oldWin) { if (winPdsOn()) winPdsInit(); else { winpds.stop(); pds.phase = 'off'; } }
+  if (!pdsTabOn() && active === 'pds') active = 'board';
   injectCover();
   layout();
   return cfg.publicView();
@@ -1065,3 +1103,86 @@ app.on('before-quit', e => {
 });
 
 app.on('window-all-closed', () => { if (!IS_MAC) app.quit(); });
+app.on('will-quit', () => { if (winpds) winpds.stop(); });   // pds wieder freigeben (Titelleiste zurück usw.)
+
+/* ---------------- pds als Tab unter Windows ---------------- */
+// pds läuft als eigenes Programm. pvb-dock (winpds.js) legt sein Fenster genau in den Inhaltsbereich der App.
+const wp = { state: 'none', startT: null, pending: null, wantShow: false, started: 0, auto: false, wasReady: false, msgT: null };
+function winSync() {
+  if (!IS_WIN || !winpds || !winpds.running()) return;
+  winpds.dock(winPdsOn() && active === 'pds' && !settingsOpen && !boot.on && pds.phase === 'ready');
+  winpds.noTitle(!!conf().pdsWinNoTitle);
+}
+function winPdsInit() {
+  if (!IS_WIN || !winPdsOn()) return;
+  if (!['ready', 'wstart', 'wlogin'].includes(pds.phase)) { pds.phase = 'wcheck'; pds.msg = ''; }
+  wp.state = 'none';
+  winpds.start({
+    log: t => log(t),
+    error: m => setPds('werror', m),
+    ready: () => { winpds.setApp(win.getNativeWindowHandle().readBigUInt64LE(0).toString(), BAR_H); winSync(); },
+    state: winPdsState,
+    fg: () => { if (winPdsOn() && active !== 'pds' && !settingsOpen) showTab('pds'); },
+    min: () => { if (active === 'pds') showTab('board'); }
+  });
+  layout();
+}
+function winPdsState(kind) {
+  const first = pds.phase === 'wcheck';
+  wp.state = kind;
+  if (kind === 'main') {
+    clearTimeout(wp.startT); wp.startT = null;
+    if (pds.phase !== 'ready') {
+      setPds('ready');
+      wp.wasReady = true;
+      if (wp.wantShow) { wp.wantShow = false; showTab('pds'); }
+      if (wp.pending) { const u = wp.pending; wp.pending = null; setTimeout(() => winPdsLink(u), 1500); }
+      if (wp.started) pdsReadyNote();
+    }
+    return;
+  }
+  if (kind === 'login') { setPds('wlogin', 'Das Anmeldefenster von pds ist offen – bitte dort anmelden.'); return; }
+  if (wp.startT) { if (pds.phase !== 'wstart') setPds('wstart'); return; }   // gerade gestartet: abwarten
+  setPds('woff', wp.wasReady ? 'pds wurde beendet.' : '');
+  if (first && !wp.auto && conf().pdsWinAuto !== false) { wp.auto = true; winPdsStart(false); }
+}
+function winPdsPath() {
+  const p = conf().pdsWinPath || '';
+  if (p && fs.existsSync(p)) return p;
+  const f = winpds.findPds();
+  if (f.length) { cfg.save({ pdsWinPath: f[0] }); log('pds gefunden:', f[0]); return f[0]; }
+  return '';
+}
+async function winPdsStart(show) {
+  if (!IS_WIN || !winPdsOn()) return;
+  if (show) wp.wantShow = true;
+  if (wp.state === 'main') { if (show) { wp.wantShow = false; showTab('pds'); } return; }
+  if (wp.state === 'login') { winpds.front(); return; }
+  if (wp.startT) return;
+  const p = winPdsPath();
+  if (!p) { setPds('werror', 'pds wurde auf diesem Rechner nicht gefunden. Bitte unter Einstellungen → pds das Programm auswählen.'); return; }
+  const err = await shell.openPath(p);
+  if (err) { setPds('werror', 'pds ließ sich nicht starten: ' + err); return; }
+  log('pds gestartet:', p);
+  pdsNoted = false; wp.started = Date.now();
+  wp.startT = setTimeout(() => { wp.startT = null; if (pds.phase === 'wstart') setPds('werror', 'pds hat sich nach 3 Minuten noch nicht gemeldet.'); }, 180000);
+  setPds('wstart');
+}
+// pds-Link aus dem Board: an pds auf diesem Rechner geben und den pds-Tab zeigen (pds vorher starten, wenn nötig)
+function winPdsLink(u) {
+  const send = () => {
+    const req = http.get('http://127.0.0.1:8090' + u.pathname + u.search, { timeout: 8000 }, res => res.resume());
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => { pds.msg = 'pds hat den Link nicht angenommen'; sendState(); clearTimeout(wp.msgT); wp.msgT = setTimeout(() => { pds.msg = ''; sendState(); }, 8000); });
+  };
+  if (!winPdsOn()) return send();
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  if (pds.phase !== 'ready') { wp.pending = u; showTab('pds'); if (pds.phase === 'werror') winPdsStart(true); return; }
+  send(); showTab('pds');
+}
+ipcMain.handle('pdsw-find', () => (IS_WIN ? winpds.findPds() : []));
+ipcMain.handle('pdsw-pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'pds-Programm auswählen', properties: ['openFile'], filters: [{ name: 'Programme und Verknüpfungen', extensions: ['lnk', 'exe', 'jnlp', 'bat', 'cmd'] }] });
+  return r.canceled ? '' : r.filePaths[0] || '';
+});
+ipcMain.handle('pdsw-status', () => ({ state: wp.state, phase: pds.phase, running: !!(winpds && winpds.running()) }));
