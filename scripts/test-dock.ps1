@@ -62,7 +62,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 `$b = New-Object Windows.Forms.Button; `$b.Text = 'Anmelden'; `$b.Location = New-Object Drawing.Point 320,420
 `$b.Add_Click({ [IO.File]::WriteAllText('$res', `$u.Text + '|' + `$p.Text, [Text.Encoding]::UTF8); `$f.Close() })
 `$f.Controls.AddRange(@(`$u, `$p, `$b)); `$f.AcceptButton = `$b
-`$f.Add_Shown({ `$f.Activate(); `$p.Focus() })
+`$f.Add_Shown({ `$f.Activate(); `$u.Focus() })
 [Windows.Forms.Application]::Run(`$f)
 "@
 $lfFile = Join-Path $env:RUNNER_TEMP 'loginform.ps1'; [IO.File]::WriteAllText($lfFile, $lf, [Text.Encoding]::UTF8)

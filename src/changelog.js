@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.3', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'Automatische pds-Anmeldung: Der Cursor steht zuerst im Feld „Benutzername“ – Benutzername und Passwort landen jetzt im richtigen Feld' }
+  ] },
   { v: '1.6.2', d: '01.12.2026', items: [
     { t: 'neu', s: 'pds meldet sich automatisch an – am Mac über den Helfer in der VM (Passwort bleibt verschlüsselt in der VM), unter Windows mit Benutzer und Passwort aus Einstellungen → pds' },
     { t: 'neu', s: 'Ladebildschirm „pds meldet sich an“, bis pds offen ist; klappt die Anmeldung nicht, kommt ein Hinweis und kein zweiter Versuch' },

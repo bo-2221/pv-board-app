@@ -95,8 +95,7 @@ public static class PvbDock {
     if (!FrontWin(h)) return "nicht nach vorne";
     System.Threading.Thread.Sleep(350);
     if (GetForegroundWindow() != h) return "nicht vorne";
-    Combo(0x10, 0x09);                       // Umschalt+Tab: vom Passwort- ins Benutzerfeld
-    Combo(0x11, 0x41); TypeText(user);       // Strg+A, Benutzername
+    Combo(0x11, 0x41); TypeText(user);       // Cursor steht im Benutzerfeld: Strg+A, Benutzername
     if (GetForegroundWindow() != h) return "Fokus verloren";
     Tap(0x09);                               // Tab ins Passwortfeld
     Combo(0x11, 0x41); TypeText(pw);

@@ -14,7 +14,7 @@
 param([switch]$Einrichten)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Version = '1.3'
+$Version = '1.4'
 $LoginFile = Join-Path $env:LOCALAPPDATA 'PV-Board\pds-anmeldung.xml'
 
 # --- Anmeldung hinterlegen (eigenes kleines Fenster, wird ueber /login-setup gestartet) ---
@@ -120,8 +120,7 @@ public static class PvbWin {
     if (!FrontWin(h)) return "nicht nach vorne";
     System.Threading.Thread.Sleep(350);
     if (GetForegroundWindow() != h) return "nicht vorne";
-    Combo(0x10, 0x09);                       // Umschalt+Tab: vom Passwort- ins Benutzerfeld
-    Combo(0x11, 0x41); TypeText(user);       // Strg+A, Benutzername
+    Combo(0x11, 0x41); TypeText(user);       // Cursor steht im Benutzerfeld: Strg+A, Benutzername
     if (GetForegroundWindow() != h) return "Fokus verloren";
     Tap(0x09);                               // Tab ins Passwortfeld
     Combo(0x11, 0x41); TypeText(pw);
