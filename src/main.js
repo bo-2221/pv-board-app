@@ -154,7 +154,8 @@ function makeView(id, tab) {
   const v = new WebContentsView({
     webPreferences: {
       partition: 'persist:' + id, contextIsolation: true, sandbox: true, spellcheck: false,
-      ...(id === 'board' ? { preload: path.join(__dirname, 'board-preload.js'), backgroundThrottling: false } : {})
+      ...(id === 'board' ? { preload: path.join(__dirname, 'board-preload.js'), backgroundThrottling: false } : {}),
+      ...(id === 'pds' ? { backgroundThrottling: false } : {})   // sonst antwortet Guacamole im Hintergrund zu langsam und die VM-Verbindung reißt ab
     }
   });
   v.setBackgroundColor(id === 'pds' ? '#000000' : '#ffffff');
@@ -197,8 +198,11 @@ function makeView(id, tab) {
     wc.on('did-finish-load', injectDrop);
     wc.on('did-navigate-in-page', injectCover);
     wc.on('did-navigate-in-page', injectDrop);
+    wc.on('did-finish-load', injectDisc);
+    wc.on('did-navigate-in-page', injectDisc);
     wc.on('console-message', (e, ...a) => {           // Nachricht aus injectDrop: Dateien vom Mac wurden auf den pds-Tab gezogen
       const msg = typeof e?.message === 'string' ? e.message : String(a[1] || '');
+      if (msg === 'PVB-DISC') { pdsReconnect('Guacamole meldet getrennt'); return; }
       if (msg.startsWith('PVB-DROP:')) { try { pdsDropped(JSON.parse(msg.slice(9))); } catch (x) {} }
     });
   }
@@ -435,6 +439,41 @@ async function pdsBoot() {
   } finally { pds.booting = false; }
 }
 
+// Verbindung zur VM getrennt (z. B. nach dem Ruhezustand des Mac): mit Ladebildschirm neu verbinden
+const reconn = { busy: false, tries: 0 };
+async function pdsReconnect(why) {
+  if (!pdsOn() || reconn.busy || pds.booting || !views.pds) return;
+  reconn.busy = true;
+  log('pds: neu verbinden –', why || '');
+  let retry = false;
+  try {
+    setPds('reconnect', 'Die Verbindung zur pds-VM war unterbrochen und wird wiederhergestellt …');
+    const st = await pve.vmStatus().catch(() => null);
+    if (st && st !== 'running') { reconn.busy = false; reconn.tries = 0; return pdsBoot(); }   // VM ist aus: ganz normal starten
+    const url = await pve.guacClientUrl();
+    pds.reconnecting = true;
+    await views.pds.webContents.loadURL('about:blank').catch(() => {});   // neu laden erzwingen (nur der Teil nach # wäre sonst gleich)
+    await views.pds.webContents.loadURL(url);
+    reconn.tries = 0;
+    setPds('ready');
+  } catch (e) {
+    if (++reconn.tries <= 5) { retry = true; pds.msg = 'Noch keine Verbindung – neuer Versuch gleich …'; sendState(); }
+    else { reconn.tries = 0; setPds('error', 'Die Verbindung zu pds ließ sich nicht wiederherstellen: ' + (e.message || e)); }
+  } finally { reconn.busy = false; }
+  if (retry) setTimeout(() => pdsReconnect('neuer Versuch'), 4000 * reconn.tries);
+}
+function injectDisc() {
+  const wc = views.pds?.webContents; if (!wc || !/#\/client\//.test(wc.getURL())) return;
+  wc.executeJavaScript(`(function(){
+    if(window.__pvbDisc)return;window.__pvbDisc=1;var sent=0;
+    setInterval(function(){
+      if(sent)return;
+      var ns=[].slice.call(document.querySelectorAll('.notification')).filter(function(n){return n.offsetParent!==null});
+      if(ns.some(function(n){return /getrennt|disconnected|unterbrochen|verbindung verloren|connection (lost|closed)|neu verbinden|reconnect/i.test(n.textContent||'')})){sent=1;console.log('PVB-DISC')}
+    },1500);
+  })()`).catch(() => {});
+}
+
 // Guacamole-Sitzung abgelaufen? Dann neu anmelden
 async function guacCheck() {
   const wc = views.pds?.webContents; if (!wc) return;
@@ -487,12 +526,14 @@ function vcomFill(wc) {
 function injectWait() {
   const wc = views.pds?.webContents; if (!wc || !/#\/client\//.test(wc.getURL())) return;
   const helper = !!conf().pdsHelperSeen;
+  const re = pds.reconnecting; pds.reconnecting = false;
+  const H = re ? 'pds wird neu verbunden' : 'pds wird gestartet', T = re ? 'Die Verbindung war unterbrochen – pds ist gleich wieder da …' : 'pds öffnet sich und wird auf volle Größe gebracht …';
   wc.executeJavaScript(`(function(){
     if(document.getElementById('pvb-wait'))return;
     window.__pvbHelper=${helper};
     var o=document.createElement('div');o.id='pvb-wait';
     o.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#0e1828;color:#e8edf4;display:flex;align-items:center;justify-content:center;font:13px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif';
-    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">pds wird gestartet</div><div id="pvb-wait-t" style="color:#9fb0c4">pds öffnet sich und wird auf volle Größe gebracht …</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
+    o.innerHTML='<div style="text-align:center"><div style="width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#efbd30;margin:0 auto;animation:pvbr 1s linear infinite"></div><div style="font-size:17px;font-weight:600;margin:14px 0 6px">${H}</div><div id="pvb-wait-t" style="color:#9fb0c4">${T}</div></div><style>@keyframes pvbr{to{transform:rotate(360deg)}}</style>';
     document.documentElement.appendChild(o);
     var t0=Date.now(),probe=document.createElement('canvas');probe.width=64;probe.height=40;var pc=probe.getContext('2d',{willReadFrequently:true});
     var done=function(){clearInterval(iv);o.remove()};
@@ -1086,6 +1127,7 @@ app.whenReady().then(() => {
   setTimeout(() => updateCheck(false), 3000);
   setInterval(() => updateCheck(false), 30 * 1000);   // alle 30 s – wie beim Board erscheint ein neues Update nach wenigen Sekunden
   win.on('focus', () => { if (Date.now() - lastCheck > 30 * 60000) updateCheck(false); });
+  powerMonitor.on('resume', () => { if (pdsOn() && pds.phase === 'ready') setTimeout(guacCheck, 4000); });   // nach dem Ruhezustand: Guacamole-Anmeldung prüfen
   powerMonitor.on('shutdown', () => {          // Mac wird ausgeschaltet: VM ohne Nachfrage herunterfahren
     if (pds.managed) pve.vmShutdown().catch(() => {});
     quitting = true;

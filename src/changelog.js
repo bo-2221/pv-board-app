@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.1', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'pds-VM-Verbindung reißt nicht mehr ab, wenn die App länger im Hintergrund ist' },
+    { t: 'neu', s: 'Wird die Verbindung doch getrennt (z. B. nach dem Ruhezustand), verbindet sich der pds-Tab selbst neu – mit Ladebildschirm „pds wird neu verbunden“' }
+  ] },
   { v: '1.6.0', d: '02.12.2026', items: [
     { t: 'neu', s: 'Windows: pds als Tab – das pds-Fenster liegt genau unter der Reiterleiste und wandert beim Verschieben und Vergrößern mit' },
     { t: 'neu', s: 'Windows: pds startet beim Öffnen der App mit (abschaltbar), mit „pds wird gestartet“, bis das Fenster da ist' },

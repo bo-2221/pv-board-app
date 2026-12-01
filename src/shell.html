@@ -361,7 +361,7 @@ $('#sub').addEventListener('auxclick', e => { const t = e.target.closest('[data-
 
 const PH = {
   wcheck: ['pds wird gesucht', true], wstart: ['pds wird gestartet', true], wlogin: ['Bei pds anmelden', false],
-  woff: ['pds ist nicht gestartet', false], werror: ['pds ist nicht bereit', false],
+  woff: ['pds ist nicht gestartet', false], werror: ['pds ist nicht bereit', false], reconnect: ['pds wird neu verbunden', true],
   check: ['pds wird vorbereitet', true], starting: ['pds-VM startet', true], waitrdp: ['Windows startet', true],
   login: ['pds wird verbunden', true], error: ['pds ist nicht bereit', false], unreachable: ['Nicht im Heimnetz', false],
   nocfg: ['Einstellungen fehlen', false], off: ['pds ist nicht verbunden', false]
@@ -371,7 +371,7 @@ const PH = {
 let spGone = false;
 function renderSetState() {
   const ph = st.pds?.phase || 'off', dot = $('#navDot'), pill = $('#pdsPill');
-  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart'].includes(ph);
+  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect'].includes(ph);
   dot.className = 'ndot ' + (ph === 'ready' ? 'ok' : busy ? 'busy' : ph === 'off' ? '' : 'err');
   pill.textContent = !st.pdsEnabled ? 'aus' : ph === 'ready' ? 'VM bereit' : busy ? 'startet …' : ph === 'off' ? 'nicht verbunden' : 'Fehler';
   pill.className = 'pill ' + (ph === 'ready' ? 'ok' : busy ? 'w' : ph === 'off' ? '' : 'err');
@@ -416,8 +416,8 @@ function render() {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));
   document.querySelectorAll('.tabs .sep').forEach(s => { const a = s.previousElementSibling, b = s.nextElementSibling; s.classList.toggle('hide', !!(a?.classList.contains('on') || b?.classList.contains('on'))); });
   const ph = st.pds?.phase || 'off', dot = $('#pdsDot');
-  dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'wlogin'].includes(ph) ? 'busy' : ph === 'off' || ph === 'woff' ? '' : 'err');
-  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart'].includes(ph);
+  dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect', 'wlogin'].includes(ph) ? 'busy' : ph === 'off' || ph === 'woff' ? '' : 'err');
+  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect'].includes(ph);
   $('#status').textContent = st.pdsEnabled && busy ? (PH[ph][0] + (st.pds.secs ? ` · ${st.pds.secs} s` : '') + ' …') : (st.pdsEnabled && ph === 'ready' && st.pds.msg ? st.pds.msg : '');
   const sub = $('#sub'), showSub = st.active === 'vcom' && !setOpen && (st.vcomTabs || []).length;
   sub.classList.toggle('show', !!showSub);
