@@ -71,6 +71,7 @@ function LoginForm { Remove-Item $res -ErrorAction SilentlyContinue; $x = Start-
 function Check($name) { for ($i = 0; $i -lt 30 -and -not (Test-Path $res); $i++) { Start-Sleep -Milliseconds 200 }
   $got = if (Test-Path $res) { [IO.File]::ReadAllText($res, [Text.Encoding]::UTF8) } else { '(nichts)' }
   Write-Host "$name eingetragen: $($got.Split('|')[0]) / Passwort $(if ($got -eq "$U|$P") { 'stimmt' } else { 'FALSCH' })"
+  if ($got -ne "$U|$P") { Write-Host ('  erwartet: ' + "$U|$P"); Write-Host ('  bekommen: ' + $got) }
   $got -eq "$U|$P" }
 
 # 1) Windows-Helfer pvb-dock
