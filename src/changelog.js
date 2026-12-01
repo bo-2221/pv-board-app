@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.4', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'Mac: Beenden klappt wieder – die App hat das eigene Trennen der VM-Verbindung für einen Abbruch gehalten und neu verbunden' },
+    { t: 'besser', s: 'Nochmal Beenden während der Wartezeit fährt die VM sofort herunter und schließt die App, statt nichts zu tun' }
+  ] },
   { v: '1.6.3', d: '01.12.2026', items: [
     { t: 'fehler', s: 'Automatische pds-Anmeldung: Der Cursor steht zuerst im Feld „Benutzername“ – Benutzername und Passwort landen jetzt im richtigen Feld' }
   ] },

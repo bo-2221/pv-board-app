@@ -443,6 +443,7 @@ async function pdsBoot() {
 const reconn = { busy: false, tries: 0 };
 async function pdsReconnect(why) {
   if (!pdsOn() || reconn.busy || pds.booting || !views.pds) return;
+  if (quitting || countdown || !['ready', 'reconnect'].includes(pds.phase)) return;   // beim Beenden trennt die App selbst – dann nicht neu verbinden
   reconn.busy = true;
   log('pds: neu verbinden –', why || '');
   let retry = false;
@@ -460,7 +461,7 @@ async function pdsReconnect(why) {
     if (++reconn.tries <= 5) { retry = true; pds.msg = 'Noch keine Verbindung – neuer Versuch gleich …'; sendState(); }
     else { reconn.tries = 0; setPds('error', 'Die Verbindung zu pds ließ sich nicht wiederherstellen: ' + (e.message || e)); }
   } finally { reconn.busy = false; }
-  if (retry) setTimeout(() => pdsReconnect('neuer Versuch'), 4000 * reconn.tries);
+  if (retry) setTimeout(() => { if (pds.phase === 'reconnect') pdsReconnect('neuer Versuch'); }, 4000 * reconn.tries);
 }
 function injectDisc() {
   const wc = views.pds?.webContents; if (!wc || !/#\/client\//.test(wc.getURL())) return;
@@ -750,8 +751,8 @@ async function askQuit() {
 }
 
 function startCountdown(mins) {
+  pds.used = false; setPds('off');                                // zuerst: sonst hält die Neu-verbinden-Automatik das Trennen für einen Abbruch
   if (views.pds) views.pds.webContents.loadURL('about:blank');   // Guacamole-Verbindung trennen
-  pds.used = false; setPds('off');
   if (!mins) return shutdownAndQuit();
   win.hide();
   const until = Date.now() + mins * 60000;
@@ -1158,7 +1159,7 @@ app.on('activate', () => { if (!win) return; if (!cancelCountdown()) win.show();
 
 app.on('before-quit', e => {
   if (quitting) return;
-  if (countdown) { e.preventDefault(); return; }               // läuft schon: Herunterfahren abwarten
+  if (countdown) { e.preventDefault(); log('Beenden während der Wartezeit: VM jetzt herunterfahren'); shutdownAndQuit(); return; }   // nochmal Beenden: nicht weiter warten
   if (pdsOn() && pds.managed) { e.preventDefault(); if (!win.isVisible()) win.show(); askQuit(); return; }
   quitting = true;
 });
