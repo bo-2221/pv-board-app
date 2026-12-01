@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.11', d: '01.12.2026', items: [
+    { t: 'fehler', s: 'VM-Helfer 1.6: antwortet wieder sofort (seit 1.5 war seine Antwort zu groß – „Helfer antwortet nicht“, Ladebildschirm hing)' },
+    { t: 'fehler', s: 'Leere Zeile „Protokoll des Helfers“ in den Einstellungen ausgeblendet' }
+  ] },
   { v: '1.6.10', d: '01.12.2026', items: [
     { t: 'fehler', s: 'Beenden mit Herunterfahren der VM schließt pds vorher sauber – pds fragt beim nächsten Start nicht mehr nach dem „letzten Benutzer“' },
     { t: 'besser', s: 'Fragt pds bei der automatischen Anmeldung trotzdem nach (z. B. nach einem Absturz), bestätigt der Helfer (ab 1.6) das vorausgewählte „Ja“' }

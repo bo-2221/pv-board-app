@@ -29,6 +29,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: ./scripts/test-dock.ps1 -BuildOnly
+      - name: VM-Helfer starten und abfragen (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/test-helfer.ps1
       - name: pds-Andock-Helfer ausprobieren (Windows)
         if: runner.os == 'Windows'
         continue-on-error: true
