@@ -228,6 +228,9 @@
         <label class="r sw"><span class="lt">pds beim Start der App mitstarten<small>Nur wenn pds noch nicht offen ist</small></span><input type="checkbox" id="pdsWinAuto"></label>
         <label class="r sw"><span class="lt">pds ohne eigene Titelleiste<small>Wirkt wie ein echter Tab. Wenn pds dabei verrutscht oder falsch zeichnet, wieder ausschalten</small></span><input type="checkbox" id="pdsWinNoTitle"></label>
         <div class="r"><label>pds-Programm</label><div class="v"><input type="text" id="pdsWinPath" placeholder="leer = selbst suchen (Desktop und Startmenü)"></div></div>
+        <label class="r sw"><span class="lt">pds automatisch anmelden<small>Trägt Benutzername und Passwort ins Anmeldefenster ein und drückt „Anmelden“ – je Fenster nur ein Versuch</small></span><input type="checkbox" id="pdsAutoLogin"></label>
+        <div class="r"><label>pds-Benutzer</label><div class="v"><input type="text" id="pdsUser" autocomplete="off"></div></div>
+        <div class="r"><label>pds-Passwort<span class="tag" id="hasPdsPw"></span></label><div class="v"><input type="password" id="pdsPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div></div>
         <div class="r acts"><button class="btn" id="tPdsPick">Auswählen …</button><button class="btn" id="tPdsFind">Auf dem Rechner suchen</button><div class="msg" id="mPdsWin"></div></div>
       </div>
       <div class="card"><div class="ch"><b>pds-VM auf dem Proxmox</b><span class="pill" id="pdsPill"></span></div>
@@ -241,6 +244,10 @@
         <div class="r"><label>Herunterfahren nach</label><div class="v"><input type="number" id="shutdownDelayMin" min="0" max="120" class="short"><span class="unit">Minuten nach dem Beenden</span></div></div>
         <label class="r sw"><span class="lt">pds-Links aus dem Board an pds in der VM weitergeben</span><input type="checkbox" id="pdsLinkForward"></label>
         <div class="r acts"><button class="btn" id="tPve">Proxmox testen</button><button class="btn" id="forgetCert" title="Nur nötig, wenn Proxmox neu eingerichtet wurde">Zertifikat neu lernen</button><div class="msg" id="mPve"></div></div>
+      </div>
+      <div class="card" id="cPdsLogin"><div class="ch"><b>pds-Anmeldung</b><span class="pill" id="pdsLoginPill"></span></div>
+        <div class="r"><label>Automatisch anmelden</label><div class="v"><span class="lt" style="font-size:13px;color:#5b6b80">Benutzername und Passwort liegen verschlüsselt in der VM und verlassen sie nicht. Beim Start von pds meldet der Helfer dich an.</span></div></div>
+        <div class="r acts"><button class="btn" id="tPdsLogin">In der VM hinterlegen …</button><div class="msg" id="mPdsLogin"></div></div>
       </div>
       <div class="card" id="cGuac"><div class="ch"><b>Guacamole</b></div>
         <div class="r"><label>Adresse</label><div class="v"><input type="text" id="guacUrl"></div></div>
@@ -360,6 +367,7 @@ $('#sub').addEventListener('dragend', () => { dragId = null; clearDrop(); docume
 $('#sub').addEventListener('auxclick', e => { const t = e.target.closest('[data-vt]'); if (t && e.button === 1) pvb.vcomClose(+t.dataset.vt); });
 
 const PH = {
+  wauth: ['pds wird angemeldet', true],
   wcheck: ['pds wird gesucht', true], wstart: ['pds wird gestartet', true], wlogin: ['Bei pds anmelden', false],
   woff: ['pds ist nicht gestartet', false], werror: ['pds ist nicht bereit', false], reconnect: ['pds wird neu verbunden', true],
   check: ['pds wird vorbereitet', true], starting: ['pds-VM startet', true], waitrdp: ['Windows startet', true],
@@ -371,7 +379,7 @@ const PH = {
 let spGone = false;
 function renderSetState() {
   const ph = st.pds?.phase || 'off', dot = $('#navDot'), pill = $('#pdsPill');
-  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect'].includes(ph);
+  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect', 'wauth'].includes(ph);
   dot.className = 'ndot ' + (ph === 'ready' ? 'ok' : busy ? 'busy' : ph === 'off' ? '' : 'err');
   pill.textContent = !st.pdsEnabled ? 'aus' : ph === 'ready' ? 'VM bereit' : busy ? 'startet …' : ph === 'off' ? 'nicht verbunden' : 'Fehler';
   pill.className = 'pill ' + (ph === 'ready' ? 'ok' : busy ? 'w' : ph === 'off' ? '' : 'err');
@@ -398,7 +406,7 @@ function renderSplash() {
     if (ph === 'ready') row(pr, 'ok', 'angemeldet');
     else if (ph === 'wlogin') row(pr, 'info', 'Anmeldung offen');
     else if (['woff', 'werror'].includes(ph)) row(pr, 'info', ph === 'werror' ? 'siehe pds-Tab' : 'nicht gestartet');
-    else row(pr, b.leaving ? 'info' : 'wait', b.leaving ? 'läuft im Hintergrund weiter' : ph === 'wstart' ? 'pds startet' : 'pds wird gesucht');
+    else row(pr, b.leaving ? 'info' : 'wait', b.leaving ? 'läuft im Hintergrund weiter' : ph === 'wstart' ? 'pds startet' : ph === 'wauth' ? 'meldet sich an' : 'pds wird gesucht');
   } else if (st.pdsEnabled) {
     if (ph === 'ready') row(pr, 'ok', 'VM ' + b.vmid + ' bereit');
     else if (['error', 'unreachable', 'nocfg'].includes(ph)) row(pr, 'info', ph === 'unreachable' ? 'nicht im Heimnetz' : 'siehe pds-Tab');
@@ -416,8 +424,8 @@ function render() {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === st.active && !setOpen));
   document.querySelectorAll('.tabs .sep').forEach(s => { const a = s.previousElementSibling, b = s.nextElementSibling; s.classList.toggle('hide', !!(a?.classList.contains('on') || b?.classList.contains('on'))); });
   const ph = st.pds?.phase || 'off', dot = $('#pdsDot');
-  dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect', 'wlogin'].includes(ph) ? 'busy' : ph === 'off' || ph === 'woff' ? '' : 'err');
-  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect'].includes(ph);
+  dot.className = 'dot ' + (ph === 'ready' ? 'ok' : ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect', 'wauth', 'wlogin'].includes(ph) ? 'busy' : ph === 'off' || ph === 'woff' ? '' : 'err');
+  const busy = ['check', 'starting', 'waitrdp', 'login', 'wcheck', 'wstart', 'reconnect', 'wauth'].includes(ph);
   $('#status').textContent = st.pdsEnabled && busy ? (PH[ph][0] + (st.pds.secs ? ` · ${st.pds.secs} s` : '') + ' …') : (st.pdsEnabled && ph === 'ready' && st.pds.msg ? st.pds.msg : '');
   const sub = $('#sub'), showSub = st.active === 'vcom' && !setOpen && (st.vcomTabs || []).length;
   sub.classList.toggle('show', !!showSub);
@@ -458,10 +466,11 @@ function render() {
 }
 pvb.on('state', s => { st = s; render(); });
 pvb.on('open-settings', p => openSet(typeof p === 'string' ? p : null));
+pvb.on('close-settings', () => { if (setOpen) closeSet(); });
 
 /* Einstellungen */
 let setOpen = false;
-const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'pdsFileDir', 'guacUrl', 'guacUser', 'guacConnection', 'pdsWinPath'];
+const F = ['boardUrl', 'vcomUrl', 'vcomUser', 'pveUrl', 'pveNode', 'pveTokenId', 'vmIp', 'pdsFileDir', 'guacUrl', 'guacUser', 'guacConnection', 'pdsWinPath', 'pdsUser'];
 let setPage = 'board', dirty = false;
 function showPage(p) {
   if (!document.querySelector('.spage[data-p="' + p + '"]') || $('#nav-' + p).hidden) p = 'board';
@@ -514,11 +523,13 @@ async function openSet(page) {
   if (!c.isMac) {
     $('#navPdsT').textContent = 'pds'; $('#pdsH').textContent = 'pds';
     $('#pdsLead').textContent = 'pds läuft auf diesem Rechner als eigenes Programm. Die App legt sein Fenster in den pds-Tab und gibt pds-Links aus dem Board direkt weiter.';
+    $('#pdsAutoLogin').checked = c.pdsAutoLogin !== false; $('#pdsPassword').value = ''; $('#hasPdsPw').textContent = c.has.pdsPassword ? '(gespeichert)' : '(fehlt)';
     $('#pdsWinTab').checked = c.pdsWinTab !== false; $('#pdsWinAuto').checked = c.pdsWinAuto !== false; $('#pdsWinNoTitle').checked = !!c.pdsWinNoTitle; $('#mPdsWin').textContent = '';
   }
   $('#verPill').textContent = st.update?.version ? 'Update ' + st.update.version + ' bereit' : 'aktuell'; $('#verPill').className = 'pill ' + (st.update?.version ? 'w' : 'ok');
   $('#vcomPill').textContent = c.has.vcomPassword && c.vcomUser ? 'Zugang gespeichert' : 'Zugang fehlt'; $('#vcomPill').className = 'pill ' + (c.has.vcomPassword && c.vcomUser ? 'ok' : 'w');
   $('#mHelper').textContent = '';
+  if (c.isMac) loadPdsLogin();
   await loadHist();
   setDirty(false); showPage(page || setPage);
   $('#mPve').textContent = ''; $('#mGuac').textContent = '';
@@ -530,7 +541,7 @@ function collect() {
   F.forEach(k => { o[k] = $('#' + k).value.trim(); });
   o.pveVmid = Math.round(+$('#pveVmid').value || 0); o.shutdownDelayMin = Math.max(0, Math.round(+$('#shutdownDelayMin').value || 0));
   o.pdsEnabled = $('#pdsEnabled').checked; o.vcomAutoLogin = $('#vcomAutoLogin').checked;
-  if (!st.isMac) { o.pdsWinTab = $('#pdsWinTab').checked; o.pdsWinAuto = $('#pdsWinAuto').checked; o.pdsWinNoTitle = $('#pdsWinNoTitle').checked; delete o.pdsEnabled; }
+  if (!st.isMac) { o.pdsAutoLogin = $('#pdsAutoLogin').checked; o.pdsPassword = $('#pdsPassword').value; o.pdsWinTab = $('#pdsWinTab').checked; o.pdsWinAuto = $('#pdsWinAuto').checked; o.pdsWinNoTitle = $('#pdsWinNoTitle').checked; delete o.pdsEnabled; }
   o.vcomRestore = (document.querySelector('input[name=vcomRestore]:checked') || {}).value || 'last';
   const tm = v => /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim().padStart(5, '0') : null;
   o.notify = { enabled: $('#nEnabled').checked, newOutage: $('#nNew').checked, urgent: $('#nUrgent').checked, workdaysOnly: $('#nWork').checked, from: tm($('#nFrom').value) || '07:00', to: tm($('#nTo').value) || '18:00', badge: $('#nBadge').checked, ok: $('#nOk').checked, storm: $('#nStorm').checked, stale: $('#nStale').checked, staleDays: Math.max(1, Math.min(30, Math.round(+$('#nStaleDays').value || 3))), morning: $('#nMorning').checked, fetch: $('#nFetch').checked, pds: $('#nPds').checked }; o.pdsLinkForward = $('#pdsLinkForward').checked;
@@ -556,6 +567,19 @@ async function test(fn, out) {
   m.className = 'msg ' + (r.ok ? 'ok' : 'err'); m.textContent = r.msg;
 }
 $('#tPve').onclick = () => test(pvb.testPve, '#mPve');
+async function loadPdsLogin() {
+  const p = $('#pdsLoginPill'), m = $('#mPdsLogin'); p.textContent = '…'; p.className = 'pill'; m.textContent = '';
+  const r = await pvb.pdsLoginStatus();
+  if (!r.ok) { p.textContent = r.old ? 'Helfer zu alt' : 'unbekannt'; p.className = 'pill w'; m.className = 'msg err'; m.textContent = r.msg; return; }
+  p.textContent = r.set ? (r.state === 'failed' ? 'fehlgeschlagen' : 'hinterlegt') : 'nicht hinterlegt'; p.className = 'pill ' + (r.set ? (r.state === 'failed' ? 'err' : 'ok') : '');
+  if (r.err) { m.className = 'msg err'; m.textContent = r.err; }
+  $('#tPdsLogin').textContent = r.set ? 'Ändern …' : 'In der VM hinterlegen …';
+}
+$('#tPdsLogin').onclick = async () => {
+  const m = $('#mPdsLogin'); m.className = 'msg'; m.textContent = 'Fenster wird in der VM geöffnet …';
+  const r = await pvb.pdsLoginSetup();
+  if (!r.ok) { m.className = 'msg err'; m.textContent = r.msg; }
+};
 $('#tPdsPick').onclick = async () => { const f = await pvb.pdswPick(); if (f) { $('#pdsWinPath').value = f; setDirty(true); } };
 $('#tPdsFind').onclick = async () => {
   const L = await pvb.pdswFind(), m = $('#mPdsWin');

@@ -597,8 +597,13 @@ async function waitPdsWindow() {
     if (run !== waitRun || wc.isDestroyed()) return;
     if (st && st.helper) {
       if (!conf().pdsHelperSeen) cfg.save({ pdsHelperSeen: true });
-      if (st.ready) { await sleep(400); wc.executeJavaScript('window.__pvbWaitDone&&window.__pvbWaitDone()').catch(() => {}); return; }
-      wc.executeJavaScript(`window.__pvbHelper=true;window.__pvbWaitText&&window.__pvbWaitText(${JSON.stringify(st.pds ? 'pds wird auf volle Größe gebracht …' : 'pds öffnet sich …')})`).catch(() => {});
+      if (st.ready) {
+        await sleep(400); wc.executeJavaScript('window.__pvbWaitDone&&window.__pvbWaitDone()').catch(() => {});
+        if (st.login && st.login.state === 'failed' && st.login.err) pdsNote(st.login.err, 15000);
+        return;
+      }
+      const lgs = st.login && ['wait', 'typing', 'sent'].includes(st.login.state);
+      wc.executeJavaScript(`window.__pvbHelper=true;window.__pvbWaitText&&window.__pvbWaitText(${JSON.stringify(lgs ? 'pds meldet sich an …' : st.pds ? 'pds wird auf volle Größe gebracht …' : 'pds öffnet sich …')})`).catch(() => {});
     }
     await sleep(1000);
   }
@@ -1105,6 +1110,20 @@ function showWhatsNew() {
     btns: [{ a: 'verlauf', t: 'Verlauf ansehen', pri: true }, { a: 'later', t: 'OK' }] });
 }
 
+// pds-Anmeldung in der VM hinterlegen (Mac): der Helfer öffnet dort ein kleines Fenster – das Passwort verlässt die VM nicht
+ipcMain.handle('pds-login-status', async () => {
+  if (!IS_MAC) return { win: true, set: !!cfg.getSecret('pdsPassword') && !!conf().pdsUser };
+  const r = await helperReq('status', 2500);
+  if (!r || !r.helper) return { ok: false, msg: 'Der Helfer in der VM antwortet nicht – ist pds offen?' };
+  if (!r.login) return { ok: false, old: true, msg: 'Der Helfer in der VM ist noch Version ' + (r.version || '?') + ' – bitte auf 1.3 aktualisieren.' };
+  return { ok: true, set: !!r.login.set, state: r.login.state, err: r.login.err || '' };
+});
+ipcMain.handle('pds-login-setup', async () => {
+  const r = await helperReq('login-setup', 5000);
+  if (!r || !r.ok) return { ok: false, msg: r ? 'Der Helfer in der VM ist zu alt – bitte auf 1.3 aktualisieren.' : 'Der Helfer in der VM antwortet nicht – ist pds offen?' };
+  settingsOpen = false; win.webContents.send('close-settings'); showTab('pds');
+  return { ok: true };
+});
 ipcMain.on('open-log', () => { const f = logFile(); if (!fs.existsSync(f)) log('Protokoll angelegt'); shell.openPath(f); });
 ipcMain.on('pds-files', (_e, x, y) => pdsFilesMenu(+x || 0, +y || 0));
 ipcMain.handle('test-helper', async () => {
@@ -1165,15 +1184,16 @@ function winPdsInit() {
     ready: () => { winpds.setApp(win.getNativeWindowHandle().readBigUInt64LE(0).toString(), BAR_H); winSync(); },
     state: winPdsState,
     fg: () => { if (winPdsOn() && active !== 'pds' && !settingsOpen) showTab('pds'); },
-    min: () => { if (active === 'pds') showTab('board'); }
+    min: () => { if (active === 'pds') showTab('board'); },
+    login: winLoginResult
   });
   layout();
 }
-function winPdsState(kind) {
+function winPdsState(kind, _title, hwnd) {
   const first = pds.phase === 'wcheck';
   wp.state = kind;
   if (kind === 'main') {
-    clearTimeout(wp.startT); wp.startT = null;
+    clearTimeout(wp.startT); wp.startT = null; clearTimeout(wl.t);
     if (pds.phase !== 'ready') {
       setPds('ready');
       wp.wasReady = true;
@@ -1183,7 +1203,7 @@ function winPdsState(kind) {
     }
     return;
   }
-  if (kind === 'login') { setPds('wlogin', 'Das Anmeldefenster von pds ist offen – bitte dort anmelden.'); return; }
+  if (kind === 'login') { if (!winAutoLogin(hwnd)) setPds('wlogin', wl.err || 'Das Anmeldefenster von pds ist offen – bitte dort anmelden.'); return; }
   if (wp.startT) { if (pds.phase !== 'wstart') setPds('wstart'); return; }   // gerade gestartet: abwarten
   setPds('woff', wp.wasReady ? 'pds wurde beendet.' : '');
   if (first && !wp.auto && conf().pdsWinAuto !== false) { wp.auto = true; winPdsStart(false); }
@@ -1221,6 +1241,32 @@ function winPdsLink(u) {
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
   if (pds.phase !== 'ready') { wp.pending = u; showTab('pds'); if (pds.phase === 'werror') winPdsStart(true); return; }
   send(); showTab('pds');
+}
+// Automatische Anmeldung (Windows): einmal je Anmeldefenster, nach einem Fehlschlag 30 Minuten Pause
+const wl = { tried: new Set(), t: null, block: 0, err: '' };
+function winAutoLogin(hwnd) {
+  const u = conf().pdsUser || '', p = cfg.getSecret('pdsPassword');
+  if (!conf().pdsAutoLogin || !u || !p || !hwnd || wl.tried.has(hwnd) || Date.now() < wl.block) return false;
+  wl.tried.add(hwnd); wl.err = '';
+  setPds('wauth', 'pds wird angemeldet …');
+  clearTimeout(wl.t);
+  wl.t = setTimeout(() => { if (wp.state === 'login') winpds.login(u, cfg.getSecret('pdsPassword')); }, 2000);   // Fenster erst fertig aufbauen lassen
+  return true;
+}
+function winLoginResult(r) {
+  clearTimeout(wl.t);
+  if (r === 'ok') {
+    wl.t = setTimeout(() => {
+      if (wp.state !== 'login') return;
+      wl.block = Date.now() + 30 * 60000;
+      wl.err = 'pds hat die Anmeldung nicht angenommen – bitte selbst anmelden und unter Einstellungen → pds die Zugangsdaten prüfen.';
+      setPds('wlogin', wl.err); log('pds-Anmeldung nicht angenommen');
+    }, 15000);
+    return;
+  }
+  log('pds-Anmeldung abgebrochen:', r);
+  wl.err = 'Automatische Anmeldung abgebrochen (' + r + ') – bitte selbst anmelden.';
+  if (wp.state === 'login') setPds('wlogin', wl.err);
 }
 ipcMain.handle('pdsw-find', () => (IS_WIN ? winpds.findPds() : []));
 ipcMain.handle('pdsw-pick', async () => {

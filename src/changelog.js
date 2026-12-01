@@ -1,6 +1,11 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.2', d: '01.12.2026', items: [
+    { t: 'neu', s: 'pds meldet sich automatisch an – am Mac über den Helfer in der VM (Passwort bleibt verschlüsselt in der VM), unter Windows mit Benutzer und Passwort aus Einstellungen → pds' },
+    { t: 'neu', s: 'Ladebildschirm „pds meldet sich an“, bis pds offen ist; klappt die Anmeldung nicht, kommt ein Hinweis und kein zweiter Versuch' },
+    { t: 'besser', s: 'pds nach vorne holen ohne Alt-Taste – sonst ging der erste Tastendruck in pds verloren' }
+  ] },
   { v: '1.6.1', d: '01.12.2026', items: [
     { t: 'fehler', s: 'pds-VM-Verbindung reißt nicht mehr ab, wenn die App länger im Hintergrund ist' },
     { t: 'neu', s: 'Wird die Verbindung doch getrennt (z. B. nach dem Ruhezustand), verbindet sich der pds-Tab selbst neu – mit Ladebildschirm „pds wird neu verbunden“' }

@@ -25,6 +25,8 @@ const DEFAULTS = {
   pdsWinAuto: true,                   // Windows: pds beim Start der App mitstarten
   pdsWinPath: '',                     // Windows: pds-Programm oder Verknüpfung (leer = selbst suchen)
   pdsWinNoTitle: false,               // Windows: pds ohne eigene Titelleiste zeigen
+  pdsUser: '',                        // Windows: pds-Benutzer für die automatische Anmeldung (Passwort verschlüsselt)
+  pdsAutoLogin: true,                 // Windows: pds automatisch anmelden
   guacUrl: 'http://192.168.1.215:8080/guacamole/',
   guacUser: 'guacadmin',
   guacConnection: 'PDS',
@@ -45,7 +47,7 @@ const DEFAULTS = {
   morningDate: '',                    // „Guten Morgen“ heute schon gezeigt
   staleSeen: {},                      // „Seit X Tagen ungelöst“ je Anlage heute schon gezeigt
 };
-const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken', 'vcomPassword'];
+const SECRET_KEYS = ['pveTokenSecret', 'guacPassword', 'ghToken', 'vcomPassword', 'pdsPassword'];
 
 const file = () => path.join(app.getPath('userData'), 'einstellungen.json');
 let cache = null;

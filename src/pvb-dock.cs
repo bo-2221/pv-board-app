@@ -1,7 +1,7 @@
 // PV-Board: pds-Fenster in die App einpassen (Windows). C# 5, nur ASCII.
 // Wird von der App einmal zu pvb-dock-<hash>.exe kompiliert und ueber stdin/stdout gesteuert.
-// Befehle (je Zeile): app <hwnd> <leisteDip> | dock | undock | notitle 0|1 | front | scan | exit
-// Meldungen: state main|login|none <hwnd> <titel> | fg | min | log <text>
+// Befehle (je Zeile): app <hwnd> <leisteDip> | dock | undock | notitle 0|1 | front | scan | login <b64 user> <b64 passwort> | exit
+// Meldungen: state main|login|none <hwnd> <titel> | fg | min | login ok|<grund> | log <text>
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -65,6 +65,48 @@ public static class PvbDock {
   static WinEventProc hookFn;
   static bool moveHook = false, debug = false;
 
+  // --- Tippen ins pds-Anmeldefenster (wie eine echte Tastatur) ---
+  [StructLayout(LayoutKind.Sequential)] struct KBI { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct MSI { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct INU { [FieldOffset(0)] public MSI mi; [FieldOffset(0)] public KBI ki; }
+  [StructLayout(LayoutKind.Sequential)] struct INP { public uint type; public INU u; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, INP[] i, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanW(char c);
+  static void KeyEv(ushort vk, ushort scan, uint fl) {
+    INP[] a = new INP[1]; a[0].type = 1; a[0].u.ki.vk = vk; a[0].u.ki.scan = scan; a[0].u.ki.flags = fl;
+    SendInput(1, a, Marshal.SizeOf(typeof(INP))); System.Threading.Thread.Sleep(12);
+  }
+  static void Down(ushort vk) { KeyEv(vk, 0, 0); }
+  static void Up(ushort vk) { KeyEv(vk, 0, 2); }
+  static void Tap(ushort vk) { Down(vk); Up(vk); }
+  static void Combo(ushort mod, ushort vk) { Down(mod); Tap(vk); Up(mod); }
+  static void TypeText(string s) {
+    foreach (char c in s) {
+      short r = VkKeyScanW(c);
+      if (r == -1) { KeyEv(0, c, 4); KeyEv(0, c, 4 | 2); continue; }      // Zeichen ohne Taste: als Unicode
+      ushort vk = (ushort)(r & 0xff); int sh = (r >> 8) & 0xff;
+      if ((sh & 2) != 0) Down(0x11); if ((sh & 4) != 0) Down(0x12); if ((sh & 1) != 0) Down(0x10);
+      Tap(vk);
+      if ((sh & 1) != 0) Up(0x10); if ((sh & 4) != 0) Up(0x12); if ((sh & 2) != 0) Up(0x11);
+    }
+  }
+  // Benutzername und Passwort eintragen und "Anmelden" druecken. Bricht ab, sobald ein anderes Fenster vorne ist.
+  public static string TypeLogin(IntPtr h, string user, string pw) {
+    if (!FrontWin(h)) return "nicht nach vorne";
+    System.Threading.Thread.Sleep(350);
+    if (GetForegroundWindow() != h) return "nicht vorne";
+    Combo(0x10, 0x09);                       // Umschalt+Tab: vom Passwort- ins Benutzerfeld
+    Combo(0x11, 0x41); TypeText(user);       // Strg+A, Benutzername
+    if (GetForegroundWindow() != h) return "Fokus verloren";
+    Tap(0x09);                               // Tab ins Passwortfeld
+    Combo(0x11, 0x41); TypeText(pw);
+    if (GetForegroundWindow() != h) return "Fokus verloren";
+    System.Threading.Thread.Sleep(150);
+    Tap(0x0D);                               // Eingabe = Anmelden
+    return "";
+  }
+  static bool FrontWin(IntPtr h) { return Front(h); }
+
   static void Out(string s) { lock (lk) { try { Console.Out.WriteLine(s); Console.Out.Flush(); } catch { } } }
   static string Title(IntPtr h) { StringBuilder b = new StringBuilder(300); GetWindowTextW(h, b, 300); return b.ToString(); }
   static string Clean(string s) { return s.Replace("\r", " ").Replace("\n", " "); }
@@ -88,7 +130,7 @@ public static class PvbDock {
     if (pds == IntPtr.Zero) {
       EnumWindows(delegate (IntPtr w, IntPtr l) {
         if (!IsWindowVisible(w) || w == app) return true;
-        string t = Title(w); if (t.Length == 0) return true;
+        string t = Title(w);
         uint pid; GetWindowThreadProcessId(w, out pid);
         string pn = Proc(pid);
         bool byTitle = t.StartsWith("pds Software", StringComparison.OrdinalIgnoreCase);
@@ -96,6 +138,11 @@ public static class PvbDock {
         bool owned = GetWindow(w, 4) != IntPtr.Zero;
         int st = GetWindowLong(w, GWL_STYLE);
         RECT r; GetWindowRect(w, out r);
+        if (t.Length == 0) {                       // ohne Titel: nur ein dialoggrosses Fenster kann die Anmeldung sein
+          int ww = r.R - r.L, hh = r.B - r.T;
+          if (lg == IntPtr.Zero && ww >= 300 && ww <= 1000 && hh >= 350 && hh <= 1100) lg = w;
+          return true;
+        }
         bool big = IsIconic(w) || IsZoomed(w) || (r.R - r.L >= 700 && r.B - r.T >= 500);
         bool main = !owned && !LoginTitle(t) && big && (st & WS_MAXIMIZEBOX) != 0 && (st & WS_THICKFRAME) != 0;
         if (main && byTitle && best == IntPtr.Zero) best = w;
@@ -167,7 +214,7 @@ public static class PvbDock {
     uint dummy; IntPtr fg = GetForegroundWindow();
     uint fgT = GetWindowThreadProcessId(fg, out dummy), tgT = GetWindowThreadProcessId(h, out dummy), me = GetCurrentThreadId();
     AttachThreadInput(me, fgT, true); AttachThreadInput(me, tgT, true);
-    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    if (fg != h) { keybd_event(0x87, 0, 0, UIntPtr.Zero); keybd_event(0x87, 0, 2, UIntPtr.Zero); }   // F24: hebt die Vordergrund-Sperre auf, ohne wie Alt ein Fenstermenue zu oeffnen
     BringWindowToTop(h); SetForegroundWindow(h);
     AttachThreadInput(me, fgT, false); AttachThreadInput(me, tgT, false);
     lastFg = GetForegroundWindow();
@@ -209,6 +256,15 @@ public static class PvbDock {
         debug = true; Out("log app=" + app.ToInt64() + " pds=" + pds.ToInt64() + " docked=" + docked + " iconic=" + (app != IntPtr.Zero && IsIconic(app))); break;
       case "scan":
         lastState = ""; Scan(); break;
+      case "login":
+        Scan();
+        if (pds != IntPtr.Zero || login == IntPtr.Zero || a.Length < 3) { Out("login kein Anmeldefenster"); break; }
+        try {
+          string u = Encoding.UTF8.GetString(Convert.FromBase64String(a[1])), p = Encoding.UTF8.GetString(Convert.FromBase64String(a[2]));
+          string res = TypeLogin(login, u, p); p = null;
+          Out("login " + (res.Length == 0 ? "ok" : res));
+        } catch (Exception ex) { Out("login Fehler: " + Clean(ex.Message)); }
+        break;
       case "exit":
         Release(); quit = true; PostQuitMessage(0); break;
     }
