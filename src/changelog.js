@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.29', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: pds wandert beim Verschieben der App wieder sauber mit; kein kurzes Maximieren mehr beim Wechsel in den pds-Tab (nur noch einmal nach dem Login)' },
+    { t: 'fehler', s: 'Startbildschirm und Update: die Punkte vor den Schritten sind rund und mittig zur Schrift' }
+  ] },
   { v: '1.6.28', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: die App lässt sich wieder nach vorne holen – der Helfer schiebt sie nie mehr hinter andere Fenster' }
   ] },

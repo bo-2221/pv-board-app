@@ -254,12 +254,13 @@ public static class PvbDock {
     if (docked) Raise();
   }
   static DateTime frontAt = DateTime.MinValue;
+  static bool appMoving = false;               // App wird gerade verschoben oder in der Groesse geaendert
   static void Raise() {
     if (pds == IntPtr.Zero) return;
     SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     // Die App wird NIE nach hinten geschoben (sonst kommt sie nicht mehr nach vorne). Klappt es nicht direkt,
     // pds aktiv nach vorne holen - hoechstens einmal pro Sekunde.
-    if (app != IntPtr.Zero && !PdsAboveApp() && (DateTime.Now - frontAt).TotalMilliseconds > 1000) {
+    if (app != IntPtr.Zero && !appMoving && (GetAsyncKeyState(0x01) & 0x8000) == 0 && !PdsAboveApp() && (DateTime.Now - frontAt).TotalMilliseconds > 1000) {
       frontAt = DateTime.Now;
       Front(pds);
       ZLog("pds nach vorne ging nicht direkt - aktiv nach vorne geholt: " + (PdsAboveApp() ? "ok" : "klappt nicht"));
@@ -312,7 +313,7 @@ public static class PvbDock {
       case "dock":
         docked = true; placeLog = 3; zLog = 0; Scan();
         if (pds == IntPtr.Zero) Out("log Andocken: kein pds-Hauptfenster gefunden");
-        if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); MaxCycle(); }
+        if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); }
         break;
       case "undock":
         docked = false; zLog = 0; Below();
@@ -376,7 +377,7 @@ public static class PvbDock {
       CycleTick();
       if (cycleAt != DateTime.MinValue) return;                       // pds ist gerade kurz maximiert - nicht dazwischenfunken
       if (IsZoomed(pds)) { ShowWindow(pds, 9); Place(true); }
-      if (!(fg == pds && (GetAsyncKeyState(0x01) & 0x8000) != 0)) Place(false);   // pds wird gerade gezogen: erst nach dem Loslassen zurueckholen
+      if (appMoving || !(fg == pds && (GetAsyncKeyState(0x01) & 0x8000) != 0)) Place(false);   // beim Verschieben der App immer mitziehen   // pds wird gerade gezogen: erst nach dem Loslassen zurueckholen
       if (fg != lastFg) {
         lastFg = fg;
         if (docked && fg == app) Raise();
@@ -396,6 +397,8 @@ public static class PvbDock {
 
   static void OnEvent(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time) {
     if (ev == 0x800B && (h != app || obj != 0)) return;   // nur Bewegungen des App-Fensters
+    if (h == app && ev == 0x000A) appMoving = true;       // Verschieben/Groesse aendern beginnt
+    if (h == app && ev == 0x000B) appMoving = false;      // ... und endet
     Tick();
   }
 

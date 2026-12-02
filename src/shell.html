@@ -154,6 +154,7 @@
   .splash .rw{display:flex;align-items:center;gap:12px;height:36px;line-height:20px;color:#9fb0c4;font-size:13.5px;font-weight:500}
   .splash .rw small{margin-left:auto;font-size:12px;color:#7b8a9b;white-space:nowrap}
   .splash .st{width:20px;height:20px;border-radius:50%;border:2px solid #33506f;position:relative;flex:none;transition:background .25s,border-color .25s}
+  .splash .st,.splash .rw .st{padding:0;margin:0;height:20px;width:20px;min-width:20px;max-width:20px;align-self:center;border-radius:50%;box-sizing:border-box;display:block;background:transparent}   /* nicht die Gestaltung der VCOM-Tabs (.st) übernehmen */
   .splash .rw.wait .st::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:#efbd30;animation:spSpin .8s linear infinite}
   .splash .rw.ok{color:#eef0f3}.splash .rw.ok .st{background:#4cc38a;border-color:#4cc38a;animation:spPop .3s both}
   .splash .rw.ok .st::after{content:"";position:absolute;left:5px;top:1.5px;width:5px;height:9px;border:solid #13223b;border-width:0 2px 2px 0;transform:rotate(45deg)}
