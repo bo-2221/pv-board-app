@@ -253,12 +253,16 @@ public static class PvbDock {
     Place(true);
     if (docked) Raise();
   }
+  static DateTime frontAt = DateTime.MinValue;
   static void Raise() {
     if (pds == IntPtr.Zero) return;
     SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (app != IntPtr.Zero && !PdsAboveApp()) {
-      SetWindowPos(app, pds, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-      ZLog("pds nach vorne ging nicht direkt - App hinter pds gelegt: " + (PdsAboveApp() ? "ok" : "klappt nicht"));
+    // Die App wird NIE nach hinten geschoben (sonst kommt sie nicht mehr nach vorne). Klappt es nicht direkt,
+    // pds aktiv nach vorne holen - hoechstens einmal pro Sekunde.
+    if (app != IntPtr.Zero && !PdsAboveApp() && (DateTime.Now - frontAt).TotalMilliseconds > 1000) {
+      frontAt = DateTime.Now;
+      Front(pds);
+      ZLog("pds nach vorne ging nicht direkt - aktiv nach vorne geholt: " + (PdsAboveApp() ? "ok" : "klappt nicht"));
     }
   }
   // pds hinter die App legen; klappt das nicht (z. B. "immer im Vordergrund"), ganz nach hinten
