@@ -52,7 +52,7 @@ let settingsOpen = false;
 let quitting = false;        // App beendet sich wirklich
 let countdown = null;        // { timer, tick, until }
 const pds = { phase: 'off', msg: '', secs: 0, used: false, managed: false, booting: false };
-const upd = { version: '', rel: null, busy: false, pct: 0, err: '', phase: '', mode: '', got: 0, total: 0, pending: null };
+const upd = { version: '', rel: null, busy: false, pct: 0, err: '', phase: '', mode: '', got: 0, total: 0, retry: 0, pending: null };
 let modalOpen = false;          // Update-Fenster offen: Ansichten ausblenden
 
 const conf = () => cfg.load();
@@ -264,7 +264,7 @@ function sendState() {
     find: { open: find.open && active === 'vcom', n: find.n, i: find.i },
     vcomClosed: { n: vcomClosed.length, last: vcomClosed.length ? vcomClosed[vcomClosed.length - 1].title : '' },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
-    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err, phase: upd.phase, mode: upd.mode, got: upd.got, total: upd.total, pending: upd.pending ? upd.pending.version : '', from: app.getVersion() },
+    update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err, phase: upd.phase, mode: upd.mode, got: upd.got, total: upd.total, retry: upd.retry, pending: upd.pending ? upd.pending.version : '', from: app.getVersion() },
     boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion(), updated: boot.updated || '' } : null
   });
 }
@@ -1091,7 +1091,13 @@ async function updateRun(mode) {
     let dl = upd.pending && upd.pending.version === ver ? upd.pending : null;
     if (!dl) {
       upd.phase = 'load'; layout();
-      dl = await updater.download(rel, (p, got, total) => { upd.pct = p; upd.got = got; upd.total = total; if (Date.now() - last > 120) { last = Date.now(); sendState(); } });
+      dl = await updater.download(rel, (p, got, total, fails) => {
+        const rt = fails > 1 ? fails - 1 : 0;
+        if (rt && rt !== upd.retry) log('Update: Verbindung unterbrochen – lädt weiter ab', Math.round(got / 1048576), 'MB (Versuch', rt + ')');
+        upd.pct = p; upd.got = got; upd.total = total; upd.retry = rt;
+        if (Date.now() - last > 120) { last = Date.now(); sendState(); }
+      });
+      upd.retry = 0;
       upd.pct = 100; upd.phase = 'check'; sendState();
       if (mode === 'now') await sleep(500);
       dl = await updater.verify(dl);

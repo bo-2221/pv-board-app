@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.17', d: '02.12.2026', items: [
+    { t: 'besser', s: 'Update-Download macht nach einem Verbindungsabbruch selbst an derselben Stelle weiter, statt von vorn zu beginnen – auch „Erneut versuchen“ und ein späterer Start setzen dort an' }
+  ] },
   { v: '1.6.16', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: automatische pds-Anmeldung bricht nicht mehr ab, wenn pds beim Benutzernamen eine Vorschlagsliste öffnet' },
     { t: 'besser', s: 'Windows: jeder Andock-Versuch steht mit Ergebnis im Protokoll (Einstellungen → Erweitert → Protokoll öffnen)' },

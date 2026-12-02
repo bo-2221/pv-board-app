@@ -83,23 +83,72 @@ async function release(version) {
 
 const sh = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
-// 1. Laden – onProgress(prozent, geladen, gesamt)
+// Ein Stück der Datei laden, ab Byte "start" (Range-Anfrage) – hängt an die vorhandene Teil-Datei an
+function streamPart(url, token, file, start, onGot, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const headers = { 'User-Agent': 'PV-Board-App', Accept: 'application/octet-stream' };
+    if (token && u.hostname === 'api.github.com') headers.Authorization = 'Bearer ' + token;
+    if (start > 0) headers.Range = 'bytes=' + start + '-';
+    const req = https.get(u, { headers, timeout: 30000 }, res => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 5) {
+        res.resume(); return resolve(streamPart(new URL(res.headers.location, u).href, token, file, start, onGot, hops + 1));
+      }
+      if (res.statusCode === 416) { res.resume(); return resolve(); }                  // schon alles da
+      if (res.statusCode !== 200 && res.statusCode !== 206) { res.resume(); return reject(new Error('GitHub antwortet mit ' + res.statusCode)); }
+      const append = res.statusCode === 206 && start > 0;                              // 200 = Server liefert von vorn
+      let got = append ? start : 0, done = false;
+      const out = fs.createWriteStream(file, { flags: append ? 'a' : 'w' });
+      const fail = e => { if (done) return; done = true; res.destroy(); out.end(() => reject(e)); };
+      res.on('data', d => { got += d.length; onGot(got); });
+      res.on('aborted', () => fail(new Error('Verbindung abgebrochen')));
+      res.on('error', e => fail(e));
+      out.on('error', e => fail(e));
+      res.pipe(out);
+      out.on('finish', () => { if (!done) { done = true; resolve(); } });
+    });
+    req.on('timeout', () => req.destroy(new Error('keine Daten mehr seit 30 s')));
+    req.on('error', e => reject(new Error(e.code || e.message)));
+  });
+}
+
+// 1. Laden – onProgress(prozent, geladen, gesamt, versuch). Bricht die Verbindung ab, geht es selbst an derselben Stelle weiter;
+// die Teil-Datei bleibt liegen, sodass auch „Erneut versuchen“ oder ein späterer Start nicht von vorn beginnt.
 async function download(rel, onProgress) {
   const token = cfg.getSecret('ghToken');
   const asset = pickAsset(rel);
   if (!asset) throw new Error('Keine passende Datei im Release gefunden');
+  const keep = path.join(app.getPath('userData'), 'update');
+  fs.mkdirSync(keep, { recursive: true });
+  for (const f of fs.readdirSync(keep)) if (f !== asset.name) try { fs.rmSync(path.join(keep, f), { force: true, recursive: true }); } catch (e) {}   // alte Updates weg
+  const file = path.join(keep, asset.name), total = +asset.size || 0;
+  const url = `https://api.github.com/repos/${REPO}/releases/assets/${asset.id}`;
+  const size = () => { try { return fs.statSync(file).size; } catch (e) { return 0; } };
+  let fails = 0, last = -1, lastErr = '';
+  for (;;) {
+    let have = size();
+    if (total && have > total) { fs.rmSync(file, { force: true }); have = 0; }
+    if (total && have === total) break;
+    onProgress?.(total ? Math.round(have / total * 100) : 0, have, total, fails);
+    try {
+      await streamPart(url, token, file, have, got => onProgress?.(total ? Math.min(100, Math.round(got / total * 100)) : 0, got, total, fails));
+      if (!total) break;                                     // Größe unbekannt: was kam, ist alles
+    } catch (e) { lastErr = e.message; }
+    const now = size();
+    if (total && now >= total) break;
+    if (now > last) fails = 1; else fails++;                 // Fortschritt gemacht: Zähler zurück
+    last = now;
+    if (fails > 10) throw new Error('Der Download bricht immer wieder ab (' + (lastErr || 'unbekannt') + ') – „Erneut versuchen“ macht an derselben Stelle weiter');
+    await new Promise(res => setTimeout(res, Math.min(2000 * fails, 15000)));
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pvboard-update-'));
-  const file = path.join(dir, asset.name);
-  const total = +asset.size || 0;
-  await ghGet(`https://api.github.com/repos/${REPO}/releases/assets/${asset.id}`, { token, accept: 'application/octet-stream', file,
-    onProgress: p => onProgress?.(p, Math.round(total * p / 100), total) });
   return { dir, file, asset, version: String(rel.tag_name).replace(/^v/, '') };
 }
 
 // 2. Prüfen – vollständig geladen? (am Mac auch entpacken und die App darin finden)
 async function verify(dl) {
   const size = fs.statSync(dl.file).size;
-  if (dl.asset.size && size !== dl.asset.size) throw new Error(`Download unvollständig (${size} von ${dl.asset.size} Bytes) – bitte erneut versuchen`);
+  if (dl.asset.size && size !== dl.asset.size) { try { fs.rmSync(dl.file, { force: true }); } catch (e) {} throw new Error(`Download unvollständig (${size} von ${dl.asset.size} Bytes) – bitte erneut versuchen`); }
   if (IS_MAC) {
     await new Promise((res, rej) => execFile('/usr/bin/ditto', ['-x', '-k', dl.file, dl.dir], e => e ? rej(new Error('Entpacken fehlgeschlagen – Datei beschädigt?')) : res()));
     dl.app = fs.readdirSync(dl.dir).find(n => n.endsWith('.app'));
@@ -113,7 +162,7 @@ function apply(dl, relaunch) {
   if (IS_MAC) {
     const appPath = path.resolve(app.getPath('exe'), '..', '..', '..');   // …/PV-Board.app
     if (!appPath.endsWith('.app')) throw new Error('Update nur in der installierten App möglich');
-    const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done; rm -rf ${sh(appPath)} && /usr/bin/ditto ${sh(path.join(dl.dir, dl.app))} ${sh(appPath)}; /usr/bin/xattr -cr ${sh(appPath)};${relaunch ? ' /usr/bin/open ' + sh(appPath) + ';' : ''} rm -rf ${sh(dl.dir)}`;
+    const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done; rm -rf ${sh(appPath)} && /usr/bin/ditto ${sh(path.join(dl.dir, dl.app))} ${sh(appPath)}; /usr/bin/xattr -cr ${sh(appPath)};${relaunch ? ' /usr/bin/open ' + sh(appPath) + ';' : ''} rm -rf ${sh(dl.dir)} ${sh(dl.file)}`;
     spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   } else if (process.env.PORTABLE_EXECUTABLE_FILE) {
     const target = process.env.PORTABLE_EXECUTABLE_FILE;
