@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.26', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: pds füllt den Tab über die ganze Breite – der Helfer macht selbst, was der Maximieren-Knopf bewirkt: kurz maximieren, zurückstellen, einpassen (beim Wechsel in den pds-Tab und nach dem Login)' }
+  ] },
   { v: '1.6.25', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: pds bleibt wieder im Tab unter der Reiterleiste (1.6.24 hat es auf den ganzen Bildschirm maximiert)' },
     { t: 'fehler', s: 'Windows: pds ordnet seinen Inhalt nach dem Login und beim Wechsel in den pds-Tab über die ganze Breite an – der Helfer ändert dafür kurz die Größe' }
