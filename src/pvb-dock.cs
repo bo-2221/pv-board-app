@@ -201,7 +201,8 @@ public static class PvbDock {
   // pds genau in den Inhaltsbereich der App legen (unter die Reiterleiste)
   static void Place(bool force) {
     if (pds == IntPtr.Zero || app == IntPtr.Zero || !IsWindow(app) || IsIconic(app) || IsIconic(pds)) return;
-    if (IsZoomed(pds)) ShowWindow(pds, 9);
+    // pds ordnet seinen Inhalt nur ueber die ganze Breite an, wenn es "maximiert" ist: im pds-Tab maximieren und dann in den Tab-Bereich legen
+    if (docked && !IsZoomed(pds)) { ShowWindow(pds, 3); force = true; }
     RECT cr; if (!GetClientRect(app, out cr)) return;
     POINT p0 = new POINT(); if (!ClientToScreen(app, ref p0)) return;
     double scale = 1.0;
@@ -270,6 +271,7 @@ public static class PvbDock {
 
   // alles wieder so, wie pds es selbst hatte
   static void Release() {
+    if (pds != IntPtr.Zero && IsWindow(pds) && IsZoomed(pds)) { ShowWindow(pds, 4); ShowWindow(pds, 3); }   // App beendet: wieder normal auf dem Bildschirm maximieren
     if (pds != IntPtr.Zero && IsWindow(pds)) {
       if (styled) { noTitle = false; ApplyStyle(); }
       if (minByUs && IsIconic(pds)) ShowWindow(pds, 9);
@@ -352,7 +354,6 @@ public static class PvbDock {
       if (minByUs) { minByUs = false; if (IsIconic(pds)) ShowWindow(pds, 4); Place(true); if (docked) Raise(); else Below(); }
       if (docked && IsIconic(pds)) { docked = false; Out("min"); }
       IntPtr fg = GetForegroundWindow();
-      if (IsZoomed(pds)) { ShowWindow(pds, 9); Place(true); }
       if (!(fg == pds && (GetAsyncKeyState(0x01) & 0x8000) != 0)) Place(false);   // pds wird gerade gezogen: erst nach dem Loslassen zurueckholen
       if (fg != lastFg) {
         lastFg = fg;

@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.24', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: pds wird im pds-Tab maximiert und dann in den Tab gelegt – der Inhalt füllt jetzt die ganze Breite, ohne Klick auf Maximieren' }
+  ] },
   { v: '1.6.23', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: pds liegt auf Board/VCOM hinter der App und im pds-Tab wieder vorne, auch nach dem Verschieben oder Vergrößern – wo Windows das Nach-vorne-Holen verweigert, schiebt der Helfer das andere Fenster nach hinten' }
   ] },
