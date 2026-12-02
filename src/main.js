@@ -13,6 +13,7 @@ const changelog = require('./changelog');
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 const winpds = IS_WIN ? require('./winpds') : null;
+if (IS_WIN) app.setAppUserModelId('de.moxlab.pvboard');   // gleiche Kennung wie die Verknüpfung: laufende App gehört zum angehefteten Taskleisten-Symbol
 const BAR_H = 44;
 const SUB_H = 34;            // Zeile mit den VCOM-Unter-Tabs
 const FIND_H = 40;           // Suchleiste (Strg/Cmd+F) im VCOM-Tab

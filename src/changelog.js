@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.18', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: das angeheftete Symbol in der Taskleiste bleibt nach einem Update erhalten, und die laufende App erscheint auf dem angehefteten Symbol statt daneben' }
+  ] },
   { v: '1.6.17', d: '02.12.2026', items: [
     { t: 'besser', s: 'Update-Download macht nach einem Verbindungsabbruch selbst an derselben Stelle weiter, statt von vorn zu beginnen – auch „Erneut versuchen“ und ein späterer Start setzen dort an' }
   ] },

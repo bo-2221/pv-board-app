@@ -169,7 +169,8 @@ function apply(dl, relaunch) {
     const script = `ping -n 4 127.0.0.1 >nul & move /y "${dl.file}" "${target}"${relaunch ? ` & start "" "${target}"` : ''}`;
     spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } else {
-    spawn(dl.file, relaunch ? ['/S', '--force-run'] : ['/S'], { detached: true, stdio: 'ignore' }).unref();   // Windows-Setup still im Hintergrund
+    // Windows-Setup still im Hintergrund; --updated: als Update installieren – Verknüpfungen und das angeheftete Taskleisten-Symbol bleiben
+    spawn(dl.file, relaunch ? ['/S', '--updated', '--force-run'] : ['/S', '--updated'], { detached: true, stdio: 'ignore' }).unref();
   }
 }
 
