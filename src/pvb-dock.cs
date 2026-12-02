@@ -218,6 +218,12 @@ public static class PvbDock {
     }
   }
 
+  // liegt pds in der Fensterreihenfolge ueber der App? (sonst ist es hinter der App versteckt)
+  static bool PdsAboveApp() {
+    IntPtr w = app;
+    for (int i = 0; i < 400; i++) { w = GetWindow(w, 3); if (w == IntPtr.Zero) return false; if (w == pds) return true; }
+    return false;
+  }
   static void Raise() { if (pds != IntPtr.Zero) SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
   static void Below() { if (pds != IntPtr.Zero && app != IntPtr.Zero) SetWindowPos(pds, app, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 
@@ -252,7 +258,7 @@ public static class PvbDock {
       case "app":
         long hv; if (a.Length > 1 && long.TryParse(a[1], out hv)) app = new IntPtr(hv);
         int bd; if (a.Length > 2 && int.TryParse(a[2], out bd)) barDip = bd;
-        if (!moveHook && app != IntPtr.Zero) { uint apid; GetWindowThreadProcessId(app, out apid); SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookFn, apid, 0, 0); moveHook = true; }   // nur Bewegungen der App
+        if (!moveHook && app != IntPtr.Zero) { uint apid; GetWindowThreadProcessId(app, out apid); SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookFn, apid, 0, 0); SetWinEventHook(0x000A, 0x000B, IntPtr.Zero, hookFn, apid, 0, 0); moveHook = true; }   // bewegt / Verschieben beginnt und endet   // nur Bewegungen der App
         Place(true); break;
       case "dock":
         docked = true; placeLog = 3; Scan();
@@ -323,6 +329,7 @@ public static class PvbDock {
         if (docked && fg == app) Raise();
         else if (!docked && fg == pds) Out("fg");
       }
+      if (docked && !IsIconic(pds) && (fg == app || fg == pds) && !PdsAboveApp()) Raise();   // z. B. nach dem Verschieben der App
     } catch (Exception ex) { Out("log " + Clean(ex.Message)); }
     finally { busy = false; }
   }
