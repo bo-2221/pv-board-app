@@ -29,7 +29,7 @@ public static class PvbDock {
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
@@ -64,6 +64,7 @@ public static class PvbDock {
   static readonly Dictionary<uint, string> pname = new Dictionary<uint, string>();
   static WinEventProc hookFn;
   static bool moveHook = false, debug = false;
+  static int placeLog = 0;                   // nach "dock" die naechsten Versuche ins Protokoll der App schreiben
 
   // --- Tippen ins pds-Anmeldefenster (wie eine echte Tastatur) ---
   [StructLayout(LayoutKind.Sequential)] struct KBI { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
@@ -91,15 +92,23 @@ public static class PvbDock {
     }
   }
   // Benutzername und Passwort eintragen und "Anmelden" druecken. Bricht ab, sobald ein anderes Fenster vorne ist.
+  // vorne ist das Anmeldefenster oder ein anderes Fenster desselben Programms (z. B. Vorschlagsliste beim Benutzernamen)
+  static bool FgOk(IntPtr h) {
+    IntPtr fg = GetForegroundWindow(); if (fg == h) return true;
+    uint a, b; GetWindowThreadProcessId(fg, out a); GetWindowThreadProcessId(h, out b);
+    return a != 0 && a == b;
+  }
   public static string TypeLogin(IntPtr h, string user, string pw) {
     if (!FrontWin(h)) return "nicht nach vorne";
     System.Threading.Thread.Sleep(350);
-    if (GetForegroundWindow() != h) return "nicht vorne";
+    if (!FgOk(h)) return "nicht vorne";
     Combo(0x11, 0x41); TypeText(user);       // Cursor steht im Benutzerfeld: Strg+A, Benutzername
-    if (GetForegroundWindow() != h) return "Fokus verloren";
+    if (!FgOk(h)) return "Fokus verloren";
+    System.Threading.Thread.Sleep(250);
+    if (GetForegroundWindow() != h) { Tap(0x1B); System.Threading.Thread.Sleep(150); }   // offene Vorschlagsliste mit Esc schliessen
     Tap(0x09);                               // Tab ins Passwortfeld
     Combo(0x11, 0x41); TypeText(pw);
-    if (GetForegroundWindow() != h) return "Fokus verloren";
+    if (!FgOk(h)) return "Fokus verloren";
     System.Threading.Thread.Sleep(150);
     Tap(0x0D);                               // Eingabe = Anmelden
     return "";
@@ -200,8 +209,13 @@ public static class PvbDock {
     if (il < 0 || il > 40) il = 0; if (it < 0 || it > 40) it = 0; if (ir < 0 || ir > 40) ir = 0; if (ib < 0 || ib > 40) ib = 0;
     int nx = x - il, ny = y - it, nw = w + il + ir, nh = h + it + ib;
     if (!force && wr.L == nx && wr.T == ny && wr.R - wr.L == nw && wr.B - wr.T == nh) return;
-    if (debug) Out("log place " + nx + "," + ny + " " + nw + "x" + nh + " war " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " rand " + il + "/" + it + "/" + ir + "/" + ib);
-    SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | 0x4000);
+    bool okp = SetWindowPos(pds, IntPtr.Zero, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | (placeLog > 0 ? 0u : 0x4000u));
+    if (debug || placeLog > 0) {
+      int err = okp ? 0 : Marshal.GetLastWin32Error();
+      RECT nr; GetWindowRect(pds, out nr);
+      Out("log Andocken: Ziel " + nx + "," + ny + " " + nw + "x" + nh + " | vorher " + wr.L + "," + wr.T + " " + (wr.R - wr.L) + "x" + (wr.B - wr.T) + " | nachher " + nr.L + "," + nr.T + " " + (nr.R - nr.L) + "x" + (nr.B - nr.T) + " | " + (okp ? "ok" : "Fehler " + err) + (IsZoomed(pds) ? " | maximiert" : "") + " | DPI " + Math.Round(scale * 100) + "%");
+      if (placeLog > 0) placeLog--;
+    }
   }
 
   static void Raise() { if (pds != IntPtr.Zero) SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
@@ -241,7 +255,8 @@ public static class PvbDock {
         if (!moveHook && app != IntPtr.Zero) { uint apid; GetWindowThreadProcessId(app, out apid); SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookFn, apid, 0, 0); moveHook = true; }   // nur Bewegungen der App
         Place(true); break;
       case "dock":
-        docked = true; Scan();
+        docked = true; placeLog = 3; Scan();
+        if (pds == IntPtr.Zero) Out("log Andocken: kein pds-Hauptfenster gefunden");
         if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); }
         break;
       case "undock":

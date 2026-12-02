@@ -227,7 +227,7 @@ function repaint() {
 }
 
 function layout() {
-  if (!win) return;
+  if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
   const cur = boot.on || settingsOpen || modalOpen || updInstalling() || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
   const top = BAR_H + (active === 'vcom' ? SUB_H + (find.open ? FIND_H : 0) : 0);
