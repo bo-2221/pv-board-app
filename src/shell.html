@@ -65,11 +65,13 @@
   .st .cx:hover{background:rgba(255,255,255,.15);opacity:1}
   .st .cx svg{width:12px;height:12px}
   .sadd{width:26px;height:26px;border-radius:7px;border:0;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer;flex:none}
+  #vUndo{width:auto;min-width:26px;padding:0 5px;display:flex;align-items:center;gap:1px}
   .sadd:hover{background:rgba(255,255,255,.08);color:#fff}
   .sadd svg{width:15px;height:15px}
   .st.drag{opacity:.4}
-  .st.dropL{box-shadow:inset 2px 0 0 var(--sun)}
-  .st.dropR{box-shadow:inset -2px 0 0 var(--sun)}
+  .st.dropL,.st.dropR{position:relative;overflow:visible}
+  .st.dropL::before,.st.dropR::before{content:"";position:absolute;top:3px;bottom:3px;width:2px;background:var(--sun);border-radius:0;pointer-events:none}
+  .st.dropL::before{left:-2px}.st.dropR::before{right:-2px}
   .ssep{width:1px;height:14px;background:rgba(255,255,255,.1);flex:none}
   /* Statusfläche für den pds-Tab */
   .panel{position:absolute;inset:44px 0 0 0;display:none;align-items:center;justify-content:center;background:#0e1828;color:var(--txt)}
@@ -467,6 +469,8 @@ $('#sub').addEventListener('click', e => {
   const x = e.target.closest('[data-vx]'); if (x) { e.stopPropagation(); return pvb.vcomClose(+x.dataset.vx); }
   const t = e.target.closest('[data-vt]'); if (t) return pvb.vcomSelect(+t.dataset.vt);
   if (e.target.closest('#vAdd')) pvb.vcomNew();
+  const ub = e.target.closest('#vUndo');
+  if (ub) { const b = ub.getBoundingClientRect(); if (st.vcomClosed && st.vcomClosed.n > 1) pvb.vcomClosedMenu(b.left, b.bottom + 4); else pvb.vcomReopen(); }
 });
 // Unter-Tabs per Ziehen verschieben
 let dragId = null;
@@ -564,11 +568,12 @@ function render() {
   if (showSub) {
     const BI = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none;opacity:.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
     const XI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-    const key = JSON.stringify(st.vcomTabs);
+    const key = JSON.stringify(st.vcomTabs) + '|' + JSON.stringify(st.vcomClosed || {});
     if (sub.dataset.k !== key) {
       sub.dataset.k = key;
       sub.innerHTML = st.vcomTabs.map((t, i) => (i ? '<span class="ssep"></span>' : '') + `<button class="st${t.active ? ' on' : ''}" draggable="true" data-vt="${t.id}" title="${esc(t.title)}${t.board ? ' – Links aus dem Board öffnen hier' : ''}">${t.board ? BI : ''}<span>${esc(t.title)}</span>${st.vcomTabs.length > 1 ? `<span class="cx" data-vx="${t.id}" title="Schließen (Cmd+W)">${XI}</span>` : ''}</button>`).join('') +
-        '<button class="sadd" id="vAdd" title="Neuer VCOM-Tab (Cmd+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>';
+        '<button class="sadd" id="vAdd" title="Neuer VCOM-Tab (' + (st.isMac ? 'Cmd' : 'Strg') + '+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>' +
+        (st.vcomClosed && st.vcomClosed.n ? `<button class="sadd" id="vUndo" title="Geschlossenen Tab wiederherstellen: ${esc(st.vcomClosed.last)} (${st.isMac ? 'Cmd' : 'Strg'}+Umschalt+T) – Klick mit Liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>${st.vcomClosed.n > 1 ? `<b style="font:700 10px system-ui;margin-left:2px">${st.vcomClosed.n}</b>` : ''}</button>` : '');
       sub.querySelector('.st.on')?.scrollIntoView({ inline: 'nearest' });
     }
   }

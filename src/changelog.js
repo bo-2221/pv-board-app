@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.15', d: '02.12.2026', items: [
+    { t: 'neu', s: 'VCOM: geschlossene Tabs zurückholen wie im Browser – Strg+Umschalt+T (Mac: Cmd+Umschalt+T), mehrmals für die davor; Knopf neben „+“ mit Liste und „Alle wiederherstellen“' },
+    { t: 'besser', s: 'VCOM: der Strich beim Verschieben von Tabs ist jetzt gerade' }
+  ] },
   { v: '1.6.14', d: '02.12.2026', items: [
     { t: 'neu', s: 'VCOM: Seitensuche mit Strg+F (Mac: Cmd+F) – Treffer werden markiert, Eingabe springt zum nächsten, Esc schließt' },
     { t: 'besser', s: 'Windows: größeres App-Symbol in der Taskleiste – füllt die Kachel ganz aus, Sonne kräftiger' },

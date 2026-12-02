@@ -46,6 +46,7 @@ let win = null;
 const views = {};            // board, pds (VCOM-Ansichten stecken in vcomTabs)
 const vcomTabs = [];         // { id, view|null, url, title }
 let vcomActive = null, vcomSeq = 0;
+const vcomClosed = [];        // zuletzt geschlossene VCOM-Tabs (neueste zuletzt), zum Wiederherstellen wie im Browser
 let active = 'board';
 let settingsOpen = false;
 let quitting = false;        // App beendet sich wirklich
@@ -261,6 +262,7 @@ function sendState() {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsTabOn(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     find: { open: find.open && active === 'vcom', n: find.n, i: find.i },
+    vcomClosed: { n: vcomClosed.length, last: vcomClosed.length ? vcomClosed[vcomClosed.length - 1].title : '' },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err, phase: upd.phase, mode: upd.mode, got: upd.got, total: upd.total, pending: upd.pending ? upd.pending.version : '', from: app.getVersion() },
     boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion(), updated: boot.updated || '' } : null
@@ -301,12 +303,37 @@ function vcomNew(url) {
 function vcomClose(id, quiet) {
   const i = vcomTabs.findIndex(t => t.id === id); if (i < 0) return;
   const [t] = vcomTabs.splice(i, 1);
+  let url = t.url; try { url = t.view?.webContents.getURL() || t.url; } catch (e) {}
+  if (url && !/^about:/.test(url)) { vcomClosed.push({ url, title: t.title || 'VCOM', idx: i, board: !!t.board }); if (vcomClosed.length > 25) vcomClosed.shift(); }
   if (t.view) { try { win.contentView.removeChildView(t.view); t.view.webContents.close(); } catch (e) {} }
   if (!vcomTabs.length) vcomTabs.push({ id: ++vcomSeq, view: null, url: conf().vcomUrl, title: 'VCOM' });
   if (vcomActive === id) vcomActive = (vcomTabs[Math.min(i, vcomTabs.length - 1)]).id;
   saveVcomTabs();
   if (!quiet) showTab(active);
 }
+// geschlossenen Tab zurückholen (n = Position in der Liste von hinten; ohne Angabe der zuletzt geschlossene)
+function vcomReopen(n) {
+  if (!vcomClosed.length) return;
+  const k = n == null ? vcomClosed.length - 1 : vcomClosed.length - 1 - n;
+  const [c] = vcomClosed.splice(Math.max(0, k), 1); if (!c) return;
+  ensureVcom();
+  const t = { id: ++vcomSeq, view: null, url: c.url, title: c.title, board: c.board && !vcomTabs.some(x => x.board) };
+  vcomTabs.splice(Math.min(c.idx, vcomTabs.length), 0, t);
+  vcomActive = t.id; vcomLoadTab(t); saveVcomTabs(); showTab('vcom');
+}
+function vcomClosedMenu(x, y) {
+  if (!vcomClosed.length) return;
+  const L = vcomClosed.slice().reverse().slice(0, 12);
+  const m = Menu.buildFromTemplate([
+    { label: 'Zuletzt geschlossen', enabled: false },
+    ...L.map((c, i) => ({ label: (c.title || 'VCOM').slice(0, 60), accelerator: i === 0 ? 'CmdOrCtrl+Shift+T' : undefined, click: () => vcomReopen(i) })),
+    { type: 'separator' },
+    { label: `Alle ${vcomClosed.length} wiederherstellen`, enabled: vcomClosed.length > 1, click: () => { while (vcomClosed.length) vcomReopen(); } }
+  ]);
+  m.popup({ window: win, x: Math.round(x), y: Math.round(y) });
+}
+ipcMain.on('vcom-reopen', () => vcomReopen());
+ipcMain.on('vcom-closed-menu', (_e, x, y) => vcomClosedMenu(x, y));
 function vcomCycle(dir) { if (vcomTabs.length < 2) return; const i = vcomTabs.findIndex(t => t.id === vcomActive); vcomSelect(vcomTabs[(i + dir + vcomTabs.length) % vcomTabs.length].id); }
 
 /* ---------------- Tastenkürzel – auch im pds-Tab (dort fängt Guacamole sonst alle Tasten ab) ---------------- */
@@ -322,6 +349,7 @@ function shortcut(e, input) {
   else if (active === 'vcom' && find.open && mod && kl === 'g') h = () => findGo(input.shift ? 'prev' : 'next');
   else if (active === 'vcom' && find.open && k === 'Escape') h = () => closeFind();
   else if (active === 'vcom' && mod && !input.shift && kl === 't') h = () => vcomNew();
+  else if (active === 'vcom' && mod && input.shift && kl === 't') h = () => vcomReopen();
   else if (active === 'vcom' && mod && !input.shift && kl === 'w' && vcomTabs.length > 1) h = () => vcomClose(vcomActive);
   else if (active === 'vcom' && mod && input.alt && (k === 'ArrowRight' || k === 'ArrowLeft')) h = () => vcomCycle(k === 'ArrowRight' ? 1 : -1);
   if (h) { e.preventDefault(); h(); }
