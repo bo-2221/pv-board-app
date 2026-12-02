@@ -201,8 +201,7 @@ public static class PvbDock {
   // pds genau in den Inhaltsbereich der App legen (unter die Reiterleiste)
   static void Place(bool force) {
     if (pds == IntPtr.Zero || app == IntPtr.Zero || !IsWindow(app) || IsIconic(app) || IsIconic(pds)) return;
-    // pds ordnet seinen Inhalt nur ueber die ganze Breite an, wenn es "maximiert" ist: im pds-Tab maximieren und dann in den Tab-Bereich legen
-    if (docked && !IsZoomed(pds)) { ShowWindow(pds, 3); force = true; }
+    if (IsZoomed(pds)) { ShowWindow(pds, 9); force = true; }
     RECT cr; if (!GetClientRect(app, out cr)) return;
     POINT p0 = new POINT(); if (!ClientToScreen(app, ref p0)) return;
     double scale = 1.0;
@@ -237,6 +236,13 @@ public static class PvbDock {
   static void ZLog(string t) { if (zLog < 12) { zLog++; Out("log Reihenfolge: " + t); } }
   // pds ueber die App holen. Windows verbietet Hintergrundprogrammen oft, ein Fenster nach VORNE zu holen -
   // dann stattdessen die App direkt HINTER pds schieben (nach hinten schieben ist immer erlaubt).
+  // echte Groessenaenderung erzwingen (2 px schmaler, dann wieder passend), damit pds seinen Inhalt neu ueber die ganze Breite anordnet
+  static void Nudge() {
+    if (pds == IntPtr.Zero || IsIconic(pds) || IsZoomed(pds)) return;
+    RECT wr; GetWindowRect(pds, out wr);
+    SetWindowPos(pds, IntPtr.Zero, wr.L, wr.T, Math.Max(100, wr.R - wr.L - 2), wr.B - wr.T, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    Place(true);
+  }
   static void Raise() {
     if (pds == IntPtr.Zero) return;
     SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -271,7 +277,6 @@ public static class PvbDock {
 
   // alles wieder so, wie pds es selbst hatte
   static void Release() {
-    if (pds != IntPtr.Zero && IsWindow(pds) && IsZoomed(pds)) { ShowWindow(pds, 4); ShowWindow(pds, 3); }   // App beendet: wieder normal auf dem Bildschirm maximieren
     if (pds != IntPtr.Zero && IsWindow(pds)) {
       if (styled) { noTitle = false; ApplyStyle(); }
       if (minByUs && IsIconic(pds)) ShowWindow(pds, 9);
@@ -293,7 +298,7 @@ public static class PvbDock {
       case "dock":
         docked = true; placeLog = 3; zLog = 0; Scan();
         if (pds == IntPtr.Zero) Out("log Andocken: kein pds-Hauptfenster gefunden");
-        if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); }
+        if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Nudge(); Raise(); Front(pds); }
         break;
       case "undock":
         docked = false; zLog = 0; Below();
@@ -354,6 +359,7 @@ public static class PvbDock {
       if (minByUs) { minByUs = false; if (IsIconic(pds)) ShowWindow(pds, 4); Place(true); if (docked) Raise(); else Below(); }
       if (docked && IsIconic(pds)) { docked = false; Out("min"); }
       IntPtr fg = GetForegroundWindow();
+      if (IsZoomed(pds)) { ShowWindow(pds, 9); Place(true); }
       if (!(fg == pds && (GetAsyncKeyState(0x01) & 0x8000) != 0)) Place(false);   // pds wird gerade gezogen: erst nach dem Loslassen zurueckholen
       if (fg != lastFg) {
         lastFg = fg;
@@ -364,7 +370,7 @@ public static class PvbDock {
       if (!docked && fg == app && PdsAboveApp()) Below();                                   // anderer Tab offen: pds gehoert hinter die App
       if (DateTime.Now < settleUntil && ++settleTick % 8 == 0) {                         // in der Startphase alle ~0,5 s hart nachziehen
         if (IsIconic(pds) && docked) ShowWindow(pds, 9);
-        Place(true);
+        if (settleTick % 32 == 0) Nudge(); else Place(true);   // alle ~2 s die Groesse kurz aendern, damit pds sich neu anordnet
         if (docked && (fg == app || fg == pds)) Raise();
         if (settleTick % 32 == 0) { RECT q; GetWindowRect(pds, out q); Out("log Einpassen nach Login: " + q.L + "," + q.T + " " + (q.R - q.L) + "x" + (q.B - q.T) + (IsZoomed(pds) ? " maximiert" : "") + (docked ? " (pds-Tab)" : " (anderer Tab)")); }
       }
