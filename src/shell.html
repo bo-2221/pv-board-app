@@ -41,6 +41,17 @@
   .tabx .chev{width:12px;height:12px;opacity:.7;margin-left:-1px}
   .status{color:var(--mut);font-size:12px;margin-right:6px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* VCOM-Unter-Tabs */
+  .fb{position:absolute;top:78px;left:0;right:0;height:40px;background:#1b2b47;border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:8px;padding:0 12px;-webkit-app-region:no-drag}
+  .fb.show{display:flex}
+  .fb .fi{display:flex;align-items:center;gap:8px;height:28px;width:320px;background:#0f1d33;border:1px solid #33506f;border-radius:7px;padding:0 10px}
+  .fb .fi:focus-within{border-color:#efbd30}
+  .fb .fi svg{width:15px;height:15px;stroke:#9fb0c4;fill:none;stroke-width:2;flex:none}
+  .fb input,.fb input:focus{flex:1;min-width:0;background:transparent!important;border:0!important;outline:0;box-shadow:none!important;padding:0!important;height:auto;color:#fff;font:13px system-ui}
+  .fb .fc{color:#9fb0c4;font-size:12px;min-width:74px}
+  .fb .fc.none{color:#ff9b8f}
+  .fb button{width:28px;height:28px;border-radius:7px;border:0;background:transparent;color:#c8d3e2;display:grid;place-items:center;cursor:pointer}
+  .fb button:hover{background:#24395e;color:#fff}.fb button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .fb .sp{flex:1}.fb .hint{color:#6f86a6;font-size:11.5px}
   .sub{position:absolute;top:44px;left:0;right:0;height:34px;background:var(--tabbg);border-bottom:1px solid #0f1d33;display:none;align-items:center;gap:2px;padding:0 8px;overflow-x:auto;overflow-y:hidden}
   .sub.show{display:flex}
   .sub::-webkit-scrollbar{height:0}
@@ -240,6 +251,14 @@
 </div>
 
 <div class="sub" id="sub"></div>
+<div class="fb" id="fb">
+  <div class="fi"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="fq" placeholder="Auf der Seite suchen …" autocomplete="off" spellcheck="false"></div>
+  <span class="fc" id="fcnt"></span>
+  <button id="fPrev" title="Vorheriger Treffer (Umschalt+Eingabe)"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button id="fNext" title="Nächster Treffer (Eingabe)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  <span class="sp"></span><span class="hint">Eingabe = nächster Treffer · Esc = schließen</span>
+  <button id="fClose" title="Suche schließen (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
 
 <div class="panel" id="panel"><div class="pbox">
   <div class="spin" id="pSpin"></div>
@@ -389,6 +408,24 @@ $('#bExt').onclick = () => pvb.action('external');
 $('#bSet').onclick = () => setOpen ? closeSet() : openSet();
 $('#bFiles').onclick = () => { const r = $('#bFiles').getBoundingClientRect(); pvb.pdsFiles(r.left, r.bottom + 4); };
 $('#bUpd').onclick = () => openUpd();
+/* Seitensuche im VCOM-Tab */
+let fT = null;
+$('#fq').addEventListener('input', () => { clearTimeout(fT); fT = setTimeout(() => pvb.findText($('#fq').value), 120); });
+$('#fq').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); clearTimeout(fT); pvb.findGo(e.shiftKey ? 'prev' : 'next'); }
+  else if (e.key === 'Escape') { e.preventDefault(); pvb.findClose(); }
+});
+$('#fPrev').onclick = () => pvb.findGo('prev');
+$('#fNext').onclick = () => pvb.findGo('next');
+$('#fClose').onclick = () => pvb.findClose();
+pvb.on('find-focus', () => { const q = $('#fq'); q.focus(); q.select(); if (q.value) pvb.findText(q.value); });
+function renderFind(f) {
+  const fb = $('#fb'), on = !!(f && f.open); fb.classList.toggle('show', on);
+  if (!on) return;
+  const c = $('#fcnt'), q = $('#fq').value;
+  c.textContent = !q ? '' : f.n ? f.i + ' von ' + f.n : 'kein Treffer';
+  c.classList.toggle('none', !!q && !f.n);
+}
 /* Update-Fenster */
 const UT = { neu: 'Neu', besser: 'Besser', fehler: 'Fehler' };
 let udOpen = false;
@@ -560,7 +597,7 @@ function render() {
     }
   }
 }
-pvb.on('state', s => { st = s; render(); });
+pvb.on('state', s => { st = s; render(); renderFind(s.find); });
 pvb.on('open-settings', p => openSet(typeof p === 'string' ? p : null));
 pvb.on('close-settings', () => { if (setOpen) closeSet(); });
 

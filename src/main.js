@@ -15,6 +15,8 @@ const IS_WIN = process.platform === 'win32';
 const winpds = IS_WIN ? require('./winpds') : null;
 const BAR_H = 44;
 const SUB_H = 34;            // Zeile mit den VCOM-Unter-Tabs
+const FIND_H = 40;           // Suchleiste (Strg/Cmd+F) im VCOM-Tab
+const find = { open: false, text: '', n: 0, i: 0 };
 
 // ohne „Electron“ im User-Agent – manche Portale lehnen sonst ab
 app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').replace(/ (pv-board-app|PV-Board)\/\S+/i, '');
@@ -85,7 +87,7 @@ function createWindow() {
     title: 'PV-Board', backgroundColor: '#1a2c4b', show: false,
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 14, y: 14 },
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: path.join(__dirname, '..', 'build', IS_WIN ? 'icon-win.png' : 'icon.png'),   // Windows: Symbol füllt die Kachel ganz aus
     webPreferences: { preload: path.join(__dirname, 'shell-preload.js'), contextIsolation: true, sandbox: true, spellcheck: false }
   });
   if (!IS_MAC) win.setMenuBarVisibility(false);
@@ -180,6 +182,7 @@ function makeView(id, tab) {
     wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); if (id === 'board' && boot.on && !boot.board) { boot.board = true; sendState(); bootCheck(); } });
   }
   if (id === 'vcom') {
+    wc.on('found-in-page', (_e, res) => { if (!find.open) return; find.n = res.matches || 0; find.i = res.activeMatchOrdinal || 0; sendState(); });
     wc.on('did-finish-load', () => vcomFill(wc));
     wc.on('did-navigate-in-page', () => vcomFill(wc));
     if (tab) {
@@ -226,7 +229,7 @@ function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
   const cur = boot.on || settingsOpen || modalOpen || updInstalling() || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
-  const top = BAR_H + (active === 'vcom' ? SUB_H : 0);
+  const top = BAR_H + (active === 'vcom' ? SUB_H + (find.open ? FIND_H : 0) : 0);
   for (const v of allViews()) {
     const show = v === cur;
     v.setVisible(show);
@@ -242,6 +245,7 @@ function cycleTab(dir) { const L = TAB_ORDER(); showTab(L[(L.indexOf(active) + d
 
 function showTab(id) {
   if (id === 'pds' && !pdsTabOn()) return;
+  if (id !== active) closeFind(true);
   if (id === 'vcom') ensureVcom();
   active = id;
   if (id === 'pds' && IS_WIN) { pds.used = true; if (pds.phase === 'woff') winPdsStart(true); else if (pds.phase === 'wlogin') winpds.front(); }
@@ -256,6 +260,7 @@ function sendState() {
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsTabOn(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
+    find: { open: find.open && active === 'vcom', n: find.n, i: find.i },
     vcomTabs: vcomTabs.map(t => ({ id: t.id, title: t.title || 'VCOM', active: t.id === vcomActive, board: !!t.board })),
     update: { version: upd.version, busy: upd.busy, pct: upd.pct, err: upd.err, phase: upd.phase, mode: upd.mode, got: upd.got, total: upd.total, pending: upd.pending ? upd.pending.version : '', from: app.getVersion() },
     boot: boot.on ? { leaving: boot.leaving, board: boot.board, vcom: boot.vcom, vcomTabs: vcomTabs.length, boardHost: (() => { try { return new URL(conf().boardUrl).host; } catch (e) { return ''; } })(), vmid: conf().pveVmid, version: app.getVersion(), updated: boot.updated || '' } : null
@@ -286,7 +291,7 @@ function ensureVcom() {
   if (!vcomTab(vcomActive)) vcomActive = vcomTabs[0].id;
   vcomLoadTab(vcomTab(vcomActive));
 }
-function vcomSelect(id) { if (!vcomTab(id)) return; vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
+function vcomSelect(id) { if (!vcomTab(id)) return; if (id !== vcomActive) closeFind(true); vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
 function vcomNew(url) {
   ensureVcom();
   if (vcomTabs.length >= 12) { const old = vcomTabs.find(t => t.id !== vcomActive); if (old) vcomClose(old.id, true); }
@@ -313,11 +318,42 @@ function shortcut(e, input) {
   else if (input.control && k === 'Tab') h = () => cycleTab(input.shift ? -1 : 1);
   else if (mod && !input.shift && k === ',') h = () => win.webContents.send('open-settings');
   else if (mod && !input.shift && !input.alt && kl === 'r') h = () => action('reload');
+  else if (active === 'vcom' && mod && !input.shift && !input.alt && kl === 'f') h = () => openFind();
+  else if (active === 'vcom' && find.open && mod && kl === 'g') h = () => findGo(input.shift ? 'prev' : 'next');
+  else if (active === 'vcom' && find.open && k === 'Escape') h = () => closeFind();
   else if (active === 'vcom' && mod && !input.shift && kl === 't') h = () => vcomNew();
   else if (active === 'vcom' && mod && !input.shift && kl === 'w' && vcomTabs.length > 1) h = () => vcomClose(vcomActive);
   else if (active === 'vcom' && mod && input.alt && (k === 'ArrowRight' || k === 'ArrowLeft')) h = () => vcomCycle(k === 'ArrowRight' ? 1 : -1);
   if (h) { e.preventDefault(); h(); }
 }
+
+/* ---------------- Seitensuche im VCOM-Tab (Strg/Cmd+F) ---------------- */
+const findWc = () => (active === 'vcom' ? curView()?.webContents : null);
+function openFind() {
+  if (active !== 'vcom') return;
+  find.open = true; layout();
+  win.webContents.focus(); win.webContents.send('find-focus');
+}
+function closeFind(quiet) {
+  if (!find.open) return;
+  const wc = findWc();
+  find.open = false; find.n = find.i = 0;
+  try { for (const t of vcomTabs) t.view?.webContents?.stopFindInPage('clearSelection'); } catch (e) {}
+  if (quiet) return;
+  layout(); wc?.focus();
+}
+function findGo(dir) {
+  const wc = findWc(); if (!wc || !find.text) return;
+  wc.findInPage(find.text, { forward: dir !== 'prev', findNext: false });
+}
+ipcMain.on('find-text', (_e, text) => {
+  const wc = findWc(); if (!wc) return;
+  find.text = String(text || '');
+  if (!find.text) { wc.stopFindInPage('clearSelection'); find.n = find.i = 0; sendState(); return; }
+  wc.findInPage(find.text, { findNext: true });
+});
+ipcMain.on('find-go', (_e, dir) => findGo(dir));
+ipcMain.on('find-close', () => closeFind());
 
 /* ---------------- Links aus dem Board verteilen ---------------- */
 const isVcom = u => /(^|\.)meteocontrol\.(de|com)$/i.test(u.hostname);

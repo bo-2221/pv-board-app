@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('pvb', {
   pdswFind: () => ipcRenderer.invoke('pdsw-find'),
   pdswPick: () => ipcRenderer.invoke('pdsw-pick'),
   pdswDiag: () => ipcRenderer.invoke('pdsw-diag'),
+  findText: t => ipcRenderer.send('find-text', t),
+  findGo: d => ipcRenderer.send('find-go', d),
+  findClose: () => ipcRenderer.send('find-close'),
   pdsLoginStatus: () => ipcRenderer.invoke('pds-login-status'),
   pdsLoginSetup: () => ipcRenderer.invoke('pds-login-setup'),
   updateInstall: () => ipcRenderer.send('update-install'),
@@ -32,7 +35,7 @@ contextBridge.exposeInMainWorld('pvb', {
   updateRun: mode => ipcRenderer.send('update-run', mode),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   on: (ch, fn) => {
-    const ok = ['state', 'open-settings', 'close-settings', 'update-error'];
+    const ok = ['state', 'open-settings', 'close-settings', 'update-error', 'find-focus'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });
