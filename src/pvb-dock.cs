@@ -230,8 +230,30 @@ public static class PvbDock {
     for (int i = 0; i < 400; i++) { w = GetWindow(w, 3); if (w == IntPtr.Zero) return false; if (w == pds) return true; }
     return false;
   }
-  static void Raise() { if (pds != IntPtr.Zero) SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
-  static void Below() { if (pds != IntPtr.Zero && app != IntPtr.Zero) SetWindowPos(pds, app, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+  static readonly IntPtr HWND_BOTTOM = new IntPtr(1), HWND_NOTOPMOST = new IntPtr(-2);
+  static int zLog = 0;
+  static bool Topmost(IntPtr h) { return (GetWindowLong(h, -20) & 0x8) != 0; }
+  static void ZLog(string t) { if (zLog < 12) { zLog++; Out("log Reihenfolge: " + t); } }
+  // pds ueber die App holen. Windows verbietet Hintergrundprogrammen oft, ein Fenster nach VORNE zu holen -
+  // dann stattdessen die App direkt HINTER pds schieben (nach hinten schieben ist immer erlaubt).
+  static void Raise() {
+    if (pds == IntPtr.Zero) return;
+    SetWindowPos(pds, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (app != IntPtr.Zero && !PdsAboveApp()) {
+      SetWindowPos(app, pds, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+      ZLog("pds nach vorne ging nicht direkt - App hinter pds gelegt: " + (PdsAboveApp() ? "ok" : "klappt nicht"));
+    }
+  }
+  // pds hinter die App legen; klappt das nicht (z. B. "immer im Vordergrund"), ganz nach hinten
+  static void Below() {
+    if (pds == IntPtr.Zero || app == IntPtr.Zero) return;
+    if (Topmost(pds)) { SetWindowPos(pds, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); ZLog("pds war 'immer im Vordergrund' - aufgehoben: " + !Topmost(pds)); }
+    SetWindowPos(pds, app, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (PdsAboveApp()) {
+      SetWindowPos(pds, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+      ZLog("pds hinter die App ging nicht direkt - ganz nach hinten gelegt: " + (PdsAboveApp() ? "klappt nicht" : "ok"));
+    }
+  }
 
   static bool Front(IntPtr h) {
     if (h == IntPtr.Zero) return false;
@@ -267,12 +289,14 @@ public static class PvbDock {
         if (!moveHook && app != IntPtr.Zero) { uint apid; GetWindowThreadProcessId(app, out apid); SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, hookFn, apid, 0, 0); SetWinEventHook(0x000A, 0x000B, IntPtr.Zero, hookFn, apid, 0, 0); moveHook = true; }   // bewegt / Verschieben beginnt und endet   // nur Bewegungen der App
         Place(true); break;
       case "dock":
-        docked = true; placeLog = 3; Scan();
+        docked = true; placeLog = 3; zLog = 0; Scan();
         if (pds == IntPtr.Zero) Out("log Andocken: kein pds-Hauptfenster gefunden");
         if (pds != IntPtr.Zero) { if (IsIconic(pds)) { ShowWindow(pds, 9); minByUs = false; } Place(true); Raise(); Front(pds); }
         break;
       case "undock":
-        docked = false; Below(); break;
+        docked = false; zLog = 0; Below();
+        Out("log Anderer Tab: pds " + (PdsAboveApp() ? "liegt noch UEBER der App" : "liegt hinter der App") + (Topmost(pds) ? " (immer im Vordergrund)" : ""));
+        break;
       case "notitle":
         noTitle = a.Length > 1 && a[1] == "1"; ApplyStyle(); break;
       case "front":

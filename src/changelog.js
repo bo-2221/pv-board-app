@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.23', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: pds liegt auf Board/VCOM hinter der App und im pds-Tab wieder vorne, auch nach dem Verschieben oder Vergrößern – wo Windows das Nach-vorne-Holen verweigert, schiebt der Helfer das andere Fenster nach hinten' }
+  ] },
   { v: '1.6.22', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: der Helfer hält sich nicht mehr an einem versteckten Vorab-Fenster von pds fest – das echte pds-Fenster wird nach dem Login eingepasst und liegt auf anderen Tabs hinter der App' },
     { t: 'besser', s: 'Windows: Hintergrund im pds-Tab in der Farbe des aktiven Tabs' }
