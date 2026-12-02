@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.20', d: '02.12.2026', items: [
+    { t: 'besser', s: 'Windows: nach dem Login füllt pds sicher den ganzen pds-Tab – der Helfer zieht das Fenster in den ersten 15 Sekunden immer wieder nach, wenn pds seine Größe selbst ändert' }
+  ] },
   { v: '1.6.19', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: pds bleibt nach dem Verschieben der App sichtbar – der Helfer legt es sofort wieder über die App' },
     { t: 'besser', s: 'Windows: Hintergrund im pds-Tab in Blau (#2C4B80) statt weißem Rand' }

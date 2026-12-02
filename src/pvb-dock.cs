@@ -64,7 +64,8 @@ public static class PvbDock {
   static readonly Dictionary<uint, string> pname = new Dictionary<uint, string>();
   static WinEventProc hookFn;
   static bool moveHook = false, debug = false;
-  static int placeLog = 0;                   // nach "dock" die naechsten Versuche ins Protokoll der App schreiben
+  static int placeLog = 0, settleTick = 0;
+  static DateTime settleUntil = DateTime.MinValue;   // nach dem Erscheinen von pds: eine Weile immer wieder einpassen (pds aendert beim Start selbst seine Groesse)                   // nach "dock" die naechsten Versuche ins Protokoll der App schreiben
 
   // --- Tippen ins pds-Anmeldefenster (wie eine echte Tastatur) ---
   [StructLayout(LayoutKind.Sequential)] struct KBI { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
@@ -160,6 +161,7 @@ public static class PvbDock {
       }, IntPtr.Zero);
       pds = best != IntPtr.Zero ? best : cand;
       if (pds != IntPtr.Zero) {
+        settleUntil = DateTime.Now.AddSeconds(15);
         origStyle = GetWindowLong(pds, GWL_STYLE); ApplyStyle();
         if (app != IntPtr.Zero) {
           Place(true);
@@ -330,6 +332,11 @@ public static class PvbDock {
         else if (!docked && fg == pds) Out("fg");
       }
       if (docked && !IsIconic(pds) && (fg == app || fg == pds) && !PdsAboveApp()) Raise();   // z. B. nach dem Verschieben der App
+      if (DateTime.Now < settleUntil && ++settleTick % 8 == 0) {                         // in der Startphase alle ~0,5 s hart nachziehen
+        if (IsIconic(pds) && docked) ShowWindow(pds, 9);
+        Place(true);
+        if (docked && (fg == app || fg == pds)) Raise();
+      }
     } catch (Exception ex) { Out("log " + Clean(ex.Message)); }
     finally { busy = false; }
   }
