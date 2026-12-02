@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('pvb', {
   rollback: v => ipcRenderer.invoke('rollback', v),
   pdswFind: () => ipcRenderer.invoke('pdsw-find'),
   pdswPick: () => ipcRenderer.invoke('pdsw-pick'),
+  pdswDiag: () => ipcRenderer.invoke('pdsw-diag'),
   pdsLoginStatus: () => ipcRenderer.invoke('pds-login-status'),
   pdsLoginSetup: () => ipcRenderer.invoke('pds-login-setup'),
   updateInstall: () => ipcRenderer.send('update-install'),

@@ -1275,8 +1275,9 @@ function winPdsInit() {
   });
   layout();
 }
-function winPdsState(kind, _title, hwnd) {
+function winPdsState(kind, title, hwnd) {
   const first = pds.phase === 'wcheck';
+  log('pds-Fenster:', kind, title ? '"' + title + '"' : '');
   wp.state = kind;
   if (kind === 'main') {
     clearTimeout(wp.startT); wp.startT = null; clearTimeout(wl.t);
@@ -1360,3 +1361,8 @@ ipcMain.handle('pdsw-pick', async () => {
   return r.canceled ? '' : r.filePaths[0] || '';
 });
 ipcMain.handle('pdsw-status', () => ({ state: wp.state, phase: pds.phase, running: !!(winpds && winpds.running()) }));
+ipcMain.handle('pdsw-diag', async () => {
+  if (!IS_WIN) return null;
+  const lines = await winpds.list();
+  return { running: winpds.running(), err: winpds.error(), state: wp.state, phase: pds.phase, path: conf().pdsWinPath || '', windows: lines || [] };
+});

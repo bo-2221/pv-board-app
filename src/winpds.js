@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-let proc = null, buf = '', handlers = {}, building = null, fails = 0, stopped = true;
+let proc = null, buf = '', handlers = {}, building = null, fails = 0, stopped = true, listBuf = null, listDone = null, lastErr = '';
 const sent = { dock: null, notitle: null };
 
 const log = (...a) => { try { handlers.log && handlers.log(a.join(' ')); } catch (e) {} };
@@ -42,6 +42,8 @@ function onLine(l) {
   } else if (l === 'fg') handlers.fg && handlers.fg();
   else if (l === 'min') handlers.min && handlers.min();
   else if (l.startsWith('login ')) handlers.login && handlers.login(l.slice(6));
+  else if (l.startsWith('win ') && listBuf) listBuf.push(l.slice(4));
+  else if (l === 'listend' && listBuf) { const b = listBuf; listBuf = null; listDone && listDone(b); }
   else if (l.startsWith('log ')) log('pds-Andocken:', l.slice(4));
 }
 
@@ -49,13 +51,13 @@ async function start(h) {
   handlers = h || handlers; stopped = false;
   if (proc) return true;
   let exe;
-  try { exe = await build(); } catch (e) { log(e.message); handlers.error && handlers.error(e.message); return false; }
+  try { exe = await build(); } catch (e) { lastErr = e.message; log(e.message); handlers.error && handlers.error(e.message); return false; }
   if (stopped || proc) return !!proc;
   proc = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   sent.dock = null; sent.notitle = null;
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); onLine(l); } });
-  proc.on('error', e => log('pds-Andocken: Start fehlgeschlagen', e.message));
+  proc.on('error', e => { lastErr = 'Helfer ließ sich nicht starten: ' + e.message; log('pds-Andocken: Start fehlgeschlagen', e.message); });
   proc.on('exit', code => {
     proc = null; buf = '';
     if (stopped) return;
@@ -78,6 +80,12 @@ const login = (u, p) => send(`login ${b64(u)} ${b64(p)}`);   // nur über die lo
 const scan = () => send('scan');
 function stop() { stopped = true; if (!proc) return; send('exit'); const p = proc; setTimeout(() => { try { p.kill(); } catch (e) {} }, 1500); }
 const running = () => !!proc;
+// Diagnose: sichtbare Fenster aus Sicht des Helfers
+function list() {
+  if (!proc) return Promise.resolve(null);
+  return new Promise(res => { listBuf = []; listDone = res; send('list'); setTimeout(() => { if (listBuf) { const b = listBuf; listBuf = null; res(b); } }, 3000); });
+}
+const error = () => lastErr;
 
 // pds-Programm auf diesem Rechner suchen: Verknüpfungen auf dem Desktop und im Startmenü
 function findPds() {
@@ -102,4 +110,4 @@ function findPds() {
   return hits.sort((a, b) => (/\.lnk$/i.test(b) - /\.lnk$/i.test(a)) || a.length - b.length);
 }
 
-module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login };
+module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login, list, error };

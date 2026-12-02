@@ -287,7 +287,8 @@
         <label class="r sw"><span class="lt">pds automatisch anmelden<small>Trägt Benutzername und Passwort ins Anmeldefenster ein und drückt „Anmelden“ – je Fenster nur ein Versuch</small></span><input type="checkbox" id="pdsAutoLogin"></label>
         <div class="r"><label>pds-Benutzer</label><div class="v"><input type="text" id="pdsUser" autocomplete="off"></div></div>
         <div class="r"><label>pds-Passwort<span class="tag" id="hasPdsPw"></span></label><div class="v"><input type="password" id="pdsPassword" placeholder="leer lassen = unverändert" autocomplete="off"></div></div>
-        <div class="r acts"><button class="btn" id="tPdsPick">Auswählen …</button><button class="btn" id="tPdsFind">Auf dem Rechner suchen</button><div class="msg" id="mPdsWin"></div></div>
+        <div class="r acts"><button class="btn" id="tPdsPick">Auswählen …</button><button class="btn" id="tPdsFind">Auf dem Rechner suchen</button><button class="btn" id="tPdsDiag">Diagnose</button><div class="msg" id="mPdsWin"></div></div>
+        <div class="r" id="rPdsDiag" hidden><label>Was der Helfer sieht</label><div class="v"><pre id="pdsDiag" style="margin:0;max-height:240px;overflow:auto;font:11.5px/1.45 ui-monospace,Consolas,monospace;color:#3c4a5e;background:#f4f6f9;border-radius:8px;padding:8px 10px;white-space:pre-wrap;width:100%"></pre></div></div>
       </div>
       <div class="card"><div class="ch"><b>pds-VM auf dem Proxmox</b><span class="pill" id="pdsPill"></span></div>
         <label class="r sw"><span class="lt">pds-Tab verwenden</span><input type="checkbox" id="pdsEnabled"></label>
@@ -678,6 +679,13 @@ $('#tPdsLogin').onclick = async () => {
   if (!r.ok) { m.className = 'msg err'; m.textContent = r.msg; }
 };
 $('#tPdsPick').onclick = async () => { const f = await pvb.pdswPick(); if (f) { $('#pdsWinPath').value = f; setDirty(true); } };
+$('#tPdsDiag').onclick = async () => {
+  $('#rPdsDiag').hidden = false; $('#pdsDiag').textContent = 'wird abgefragt …';
+  const d = await pvb.pdswDiag(); if (!d) return;
+  const W = d.windows.filter(l => /java|pds/i.test(l)), rest = d.windows.length - W.length;
+  $('#pdsDiag').textContent = ['Helfer läuft: ' + (d.running ? 'ja' : 'nein') + (d.err ? ' – ' + d.err : ''), 'Zustand: ' + d.state + ' / ' + d.phase, 'Programm: ' + (d.path || '(selbst suchen)'), '',
+    'Fenster von Java/pds (Prozess | Größe | Stil | erkannt | Titel):', ...(W.length ? W : ['– keine –']), '', rest + ' weitere Fenster anderer Programme'].join('\n');
+};
 $('#tPdsFind').onclick = async () => {
   const L = await pvb.pdswFind(), m = $('#mPdsWin');
   if (!L.length) { m.className = 'msg err'; m.textContent = 'Keine pds-Verknüpfung auf dem Desktop oder im Startmenü gefunden – bitte mit „Auswählen …“ angeben.'; return; }

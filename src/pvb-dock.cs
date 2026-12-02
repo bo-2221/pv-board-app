@@ -253,6 +253,17 @@ public static class PvbDock {
         break;
       case "debug":
         debug = true; Out("log app=" + app.ToInt64() + " pds=" + pds.ToInt64() + " docked=" + docked + " iconic=" + (app != IntPtr.Zero && IsIconic(app))); break;
+      case "list":                                 // Diagnose: alle sichtbaren Fenster mit Prozess, Groesse, Stil
+        EnumWindows(delegate (IntPtr w, IntPtr l) {
+          if (!IsWindowVisible(w)) return true;
+          string t = Title(w); uint pid; GetWindowThreadProcessId(w, out pid);
+          RECT r; GetWindowRect(w, out r);
+          int st = GetWindowLong(w, GWL_STYLE); bool owned = GetWindow(w, 4) != IntPtr.Zero;
+          if (t.Length == 0 && (r.R - r.L) < 200) return true;
+          Out("win " + Proc(pid) + "|" + (r.R - r.L) + "x" + (r.B - r.T) + "|" + ((st & WS_MAXIMIZEBOX) != 0 ? "max" : "-") + ((st & WS_THICKFRAME) != 0 ? "+rand" : "") + (owned ? "+besitzer" : "") + (w == pds ? "|PDS" : w == login ? "|ANMELDUNG" : "|") + "|" + Clean(t));
+          return true;
+        }, IntPtr.Zero);
+        Out("listend"); break;
       case "scan":
         lastState = ""; Scan(); break;
       case "login":
