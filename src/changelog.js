@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.21', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: das eingetragene pds-Programm wird nicht mehr von der automatischen Suche überschrieben (Anführungszeichen um den Pfad werden entfernt); die Suche nimmt die Testumgebung nur noch, wenn es nichts anderes gibt' }
+  ] },
   { v: '1.6.20', d: '02.12.2026', items: [
     { t: 'besser', s: 'Windows: nach dem Login füllt pds sicher den ganzen pds-Tab – der Helfer zieht das Fenster in den ersten 15 Sekunden immer wieder nach, wenn pds seine Größe selbst ändert' }
   ] },

@@ -1203,6 +1203,7 @@ ipcMain.handle('settings-get', () => cfg.publicView());
 ipcMain.handle('settings-save', (_e, s) => {
   const before = conf();
   const oldBoard = before.boardUrl, oldPds = pdsOn(), oldWin = winPdsOn();
+  if (s && typeof s.pdsWinPath === 'string') s.pdsWinPath = cleanPath(s.pdsWinPath);   // Anführungszeichen von „Als Pfad kopieren“ weg
   if (s && s.forgetCert) s.pveFingerprint = '';
   cfg.save(s || {});
   if (s && s.ghToken) updateCheck(false);
@@ -1366,11 +1367,13 @@ function winPdsState(kind, title, hwnd) {
   setPds('woff', wp.wasReady ? 'pds wurde beendet.' : '');
   if (first && !wp.auto && conf().pdsWinAuto !== false) { wp.auto = true; winPdsStart(false); }
 }
+const cleanPath = p => String(p || '').trim().replace(/^["']+|["']+$/g, '').trim();
+// eingetragenes Programm gilt immer – die eigene Suche nur, wenn nichts eingetragen ist (und dann nicht gespeichert)
 function winPdsPath() {
-  const p = conf().pdsWinPath || '';
-  if (p && fs.existsSync(p)) return p;
+  const p = cleanPath(conf().pdsWinPath);
+  if (p) { if (fs.existsSync(p)) return p; log('pds-Programm nicht gefunden:', p); return { missing: p }; }
   const f = winpds.findPds();
-  if (f.length) { cfg.save({ pdsWinPath: f[0] }); log('pds gefunden:', f[0]); return f[0]; }
+  if (f.length) { log('pds gefunden:', f[0]); return f[0]; }
   return '';
 }
 async function winPdsStart(show) {
@@ -1380,6 +1383,7 @@ async function winPdsStart(show) {
   if (wp.state === 'login') { winpds.front(); return; }
   if (wp.startT) return;
   const p = winPdsPath();
+  if (p && p.missing) { setPds('werror', 'Das eingetragene pds-Programm gibt es nicht: ' + p.missing + ' – bitte unter Einstellungen → pds prüfen.'); return; }
   if (!p) { setPds('werror', 'pds wurde auf diesem Rechner nicht gefunden. Bitte unter Einstellungen → pds das Programm auswählen.'); return; }
   const err = await shell.openPath(p);
   if (err) { setPds('werror', 'pds ließ sich nicht starten: ' + err); return; }

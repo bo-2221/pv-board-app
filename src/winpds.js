@@ -107,7 +107,8 @@ function findPds() {
     }
   };
   for (const r of roots) if (r) walk(r, 0);
-  return hits.sort((a, b) => (/\.lnk$/i.test(b) - /\.lnk$/i.test(a)) || a.length - b.length);
+  const test = f => /test|schulung|demo/i.test(path.basename(f));
+  return hits.sort((a, b) => (test(a) - test(b)) || (/\.lnk$/i.test(b) - /\.lnk$/i.test(a)) || a.length - b.length);   // Testumgebung zuletzt
 }
 
 module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login, list, error };
