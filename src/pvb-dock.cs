@@ -165,7 +165,7 @@ public static class PvbDock {
       pds = best != IntPtr.Zero ? best : cand;
       if (pds != IntPtr.Zero) Out("log pds-Hauptfenster: \"" + Clean(Title(pds)) + "\"");
       if (pds != IntPtr.Zero) {
-        settleUntil = DateTime.Now.AddSeconds(15);
+        settleUntil = DateTime.Now.AddSeconds(15); settleTick = 0;
         origStyle = GetWindowLong(pds, GWL_STYLE); ApplyStyle();
         if (app != IntPtr.Zero) {
           Place(true);
@@ -382,7 +382,7 @@ public static class PvbDock {
       if (!docked && fg == app && PdsAboveApp()) Below();                                   // anderer Tab offen: pds gehoert hinter die App
       if (DateTime.Now < settleUntil && ++settleTick % 8 == 0) {                         // in der Startphase alle ~0,5 s hart nachziehen
         if (IsIconic(pds) && docked) ShowWindow(pds, 9);
-        if (settleTick % 48 == 0 && docked) MaxCycle(); else if (cycleAt == DateTime.MinValue) Place(true);   // alle ~3 s kurz maximieren und zurueck, damit pds sich neu anordnet
+        if (settleTick == 40 && docked) MaxCycle(); else if (cycleAt == DateTime.MinValue) Place(true);   // ~2,5 s nach dem Login einmal kurz maximieren und zurueck
         if (docked && (fg == app || fg == pds)) Raise();
         if (settleTick % 32 == 0) { RECT q; GetWindowRect(pds, out q); Out("log Einpassen nach Login: " + q.L + "," + q.T + " " + (q.R - q.L) + "x" + (q.B - q.T) + (IsZoomed(pds) ? " maximiert" : "") + (docked ? " (pds-Tab)" : " (anderer Tab)")); }
       }

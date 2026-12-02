@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.27', d: '02.12.2026', items: [
+    { t: 'besser', s: 'Windows: das kurze Maximieren passiert nur noch einmal beim Wechsel in den pds-Tab und einmal kurz nach dem Login – kein wiederholtes Aufblitzen' }
+  ] },
   { v: '1.6.26', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: pds füllt den Tab über die ganze Breite – der Helfer macht selbst, was der Maximieren-Knopf bewirkt: kurz maximieren, zurückstellen, einpassen (beim Wechsel in den pds-Tab und nach dem Login)' }
   ] },
