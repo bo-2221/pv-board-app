@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.22', d: '02.12.2026', items: [
+    { t: 'fehler', s: 'Windows: der Helfer hält sich nicht mehr an einem versteckten Vorab-Fenster von pds fest – das echte pds-Fenster wird nach dem Login eingepasst und liegt auf anderen Tabs hinter der App' },
+    { t: 'besser', s: 'Windows: Hintergrund im pds-Tab in der Farbe des aktiven Tabs' }
+  ] },
   { v: '1.6.21', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: das eingetragene pds-Programm wird nicht mehr von der automatischen Suche überschrieben (Anführungszeichen um den Pfad werden entfernt); die Suche nimmt die Testumgebung nur noch, wenn es nichts anderes gibt' }
   ] },
