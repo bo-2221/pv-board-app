@@ -1,0 +1,13 @@
+name: Helfer-Test
+on:
+  push:
+    branches: [helfer17]
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./scripts/test-helfer.ps1
+      - shell: powershell
+        run: ./scripts/test-dock.ps1
