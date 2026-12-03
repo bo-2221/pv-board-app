@@ -15,7 +15,7 @@
 param([switch]$Einrichten)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Version = '1.6'
+$Version = '1.7'
 $LoginFile = Join-Path $env:LOCALAPPDATA 'PV-Board\pds-anmeldung.xml'
 $LogFile = Join-Path $env:TEMP 'pvb-helfer.log'
 function HLog($t) {
@@ -135,6 +135,18 @@ public static class PvbWin {
     Tap(0x0D);
     return true;
   }
+  // Ja/Nein-Rueckfrage von pds mit "Ja" beantworten - unabhaengig davon, welcher Knopf vorausgewaehlt ist:
+  // Alt+J (das J in "Ja" ist unterstrichen); ist die Frage danach noch offen: Umschalt+Tab auf "Ja" und Leertaste
+  public static bool PressYes(IntPtr h) {
+    if (!FrontWin(h)) return false;
+    System.Threading.Thread.Sleep(250);
+    if (GetForegroundWindow() != h) return false;
+    Down(0x12); Tap(0x4A); Up(0x12);
+    System.Threading.Thread.Sleep(700);
+    if (IsWindow(h) && IsWindowVisible(h) && GetForegroundWindow() == h) { Combo(0x10, 0x09); System.Threading.Thread.Sleep(120); Tap(0x20); }
+    return true;
+  }
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   public static string TypeLogin(IntPtr h, string user, string pw) {
     if (!FrontWin(h)) return "nicht nach vorne";
     System.Threading.Thread.Sleep(350);
@@ -163,6 +175,7 @@ public static class PvbWin {
 
 $me = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $done = New-Object 'System.Collections.Generic.HashSet[long]'
+try { foreach ($h in [PvbWin]::Visible()) { [void]$done.Add($h.ToInt64()) } } catch {}   # Helfer neu gestartet: schon offene Fenster nicht nochmal maximieren
 $script:queue = New-Object System.Collections.ArrayList
 $script:lastDone = $null
 $script:filesProc = $null
@@ -186,10 +199,13 @@ function Maximizable($h) {
   $z = [PvbWin]::Size($h)
   ($z[0] -ge 700) -and ($z[1] -ge 500)
 }
+# nur das pds-Hauptfenster ("pds Software [...]") und nur einmal - andere Fenster (z. B. Suche) und spaeteres Verkleinern bleiben unangetastet
 function AutoMax {
   foreach ($h in PdsWindows) {
-    if (-not (Maximizable $h)) { continue }
-    if ($done.Add($h.ToInt64()) -and -not [PvbWin]::IsZoomed($h)) { [void][PvbWin]::ShowWindow($h, 3) }
+    if (-not $done.Add($h.ToInt64())) { continue }
+    if (-not (Maximizable $h)) { [void]$done.Remove($h.ToInt64()); continue }      # (noch) kein grosses Fenster: spaeter nochmal ansehen
+    if ([PvbWin]::Title($h) -notmatch '^pds Software') { continue }
+    if (-not [PvbWin]::IsZoomed($h)) { [void][PvbWin]::ShowWindow($h, 3); HLog ('pds-Hauptfenster maximiert: "' + [PvbWin]::Title($h) + '"') }
   }
 }
 function Status {
@@ -308,8 +324,8 @@ function AutoLogin {
       $d = PdsDialog $script:lg.h
       if ($d) {
         $script:lg.dlg = $true; $z = [PvbWin]::Size($d)
-        $ok = [PvbWin]::PressEnter($d)
-        HLog ('Rueckfrage von pds "' + [PvbWin]::Title($d) + '" ' + $z[0] + 'x' + $z[1] + ' mit Eingabe bestaetigt: ' + $ok)
+        $ok = [PvbWin]::PressYes($d)
+        HLog ('Rueckfrage von pds "' + [PvbWin]::Title($d) + '" ' + $z[0] + 'x' + $z[1] + ' mit Ja beantwortet: ' + $ok)
         $script:lg.sentAt = Get-Date; return
       }
     }
@@ -361,7 +377,7 @@ function Command($cmd, $q) {
         Start-Sleep -Milliseconds 400
         if (-not @(PdsWindows).Count) { HLog 'pds ist beendet'; return @{ ok = $true; open = $true } }
         $d = PdsDialog 0
-        if ($d -and -not $pressed.ContainsKey($d.ToInt64())) { $pressed[$d.ToInt64()] = $true; $ok = [PvbWin]::PressEnter($d); HLog ('Rueckfrage beim Beenden "' + [PvbWin]::Title($d) + '" bestaetigt: ' + $ok) }
+        if ($d -and -not $pressed.ContainsKey($d.ToInt64())) { $pressed[$d.ToInt64()] = $true; $ok = [PvbWin]::PressYes($d); HLog ('Rueckfrage beim Beenden "' + [PvbWin]::Title($d) + '" bestaetigt: ' + $ok) }
       }
       HLog 'pds hat sich nach 20 s nicht beendet'
       return @{ ok = $false; open = $true }
