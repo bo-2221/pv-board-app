@@ -3,7 +3,7 @@ name: App bauen
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md']
+    paths-ignore: ['README.md', 'vm/**']
   workflow_dispatch:
 
 permissions:
