@@ -101,3 +101,26 @@ $ok2 = Check 'pvb-helfer'
 Stop-Process -Id $lp.Id -Force -ErrorAction SilentlyContinue
 if (-not $ok2) { throw 'pvb-helfer: Anmeldung falsch eingetragen' }
 Write-Host 'Anmeldung klappt'
+
+# --- Rueckfrage mit vorausgewaehltem "Nein": Helfer muss "Ja" waehlen ---
+$yres = Join-Path $env:RUNNER_TEMP 'yes-res.txt'; Remove-Item $yres -ErrorAction SilentlyContinue
+$yf = @"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+`$f = New-Object Windows.Forms.Form; `$f.Text = 'Achtung'; `$f.FormBorderStyle = 'FixedDialog'; `$f.StartPosition = 'Manual'; `$f.Bounds = New-Object Drawing.Rectangle 300,200,760,320
+`$j = New-Object Windows.Forms.Button; `$j.Text = '&Ja'; `$j.Location = New-Object Drawing.Point 560,240
+`$n = New-Object Windows.Forms.Button; `$n.Text = '&Nein'; `$n.Location = New-Object Drawing.Point 650,240
+`$j.Add_Click({ [IO.File]::WriteAllText('$yres', 'ja'); `$f.Close() }); `$n.Add_Click({ [IO.File]::WriteAllText('$yres', 'nein'); `$f.Close() })
+`$f.Controls.AddRange(@(`$j, `$n)); `$f.AcceptButton = `$n
+`$f.Add_Shown({ `$f.Activate(); `$n.Focus() })
+[Windows.Forms.Application]::Run(`$f)
+"@
+$yfFile = Join-Path $env:RUNNER_TEMP 'yesform.ps1'; Set-Content $yfFile $yf
+$yp = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $yfFile -PassThru; Start-Sleep -Seconds 3
+$ywin = $null; foreach ($w in [PvbWin]::Visible()) { if ([PvbWin]::Title($w) -eq 'Achtung') { $ywin = $w } }
+if (-not $ywin) { throw 'Rueckfrage-Fenster nicht gefunden' }
+$ok = [PvbWin]::PressYes($ywin); Start-Sleep -Seconds 1
+$got = if (Test-Path $yres) { Get-Content $yres } else { '(nichts)' }
+Write-Host "Rueckfrage: PressYes=$ok, gewaehlt: $got"
+Stop-Process -Id $yp.Id -Force -ErrorAction SilentlyContinue
+if ($got -ne 'ja') { throw 'Rueckfrage nicht mit Ja beantwortet' }
+Write-Host 'Ja-Antwort klappt'
