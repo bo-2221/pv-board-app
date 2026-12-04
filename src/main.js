@@ -247,7 +247,6 @@ function cycleTab(dir) { const L = TAB_ORDER(); showTab(L[(L.indexOf(active) + d
 
 function showTab(id) {
   if (id === 'pds' && !pdsTabOn()) return;
-  if (id !== active) closeFind(true);
   if (id === 'vcom') ensureVcom();
   active = id;
   if (id === 'pds' && IS_WIN) { pds.used = true; if (pds.phase === 'woff') winPdsStart(true); else if (pds.phase === 'wlogin') winpds.front(); }
@@ -255,6 +254,7 @@ function showTab(id) {
   layout();
   const v = curView();
   if (v && v.getVisible?.()) v.webContents.focus();
+  if (id === 'vcom') findRerun();
 }
 
 function sendState() {
@@ -294,7 +294,7 @@ function ensureVcom() {
   if (!vcomTab(vcomActive)) vcomActive = vcomTabs[0].id;
   vcomLoadTab(vcomTab(vcomActive));
 }
-function vcomSelect(id) { if (!vcomTab(id)) return; if (id !== vcomActive) closeFind(true); vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
+function vcomSelect(id) { if (!vcomTab(id)) return; const switched = id !== vcomActive; if (switched && find.open) { try { findWc()?.stopFindInPage('clearSelection'); } catch (e) {} } vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
 function vcomNew(url) {
   ensureVcom();
   if (vcomTabs.length >= 12) { const old = vcomTabs.find(t => t.id !== vcomActive); if (old) vcomClose(old.id, true); }
@@ -370,6 +370,11 @@ function closeFind(quiet) {
   try { for (const t of vcomTabs) t.view?.webContents?.stopFindInPage('clearSelection'); } catch (e) {}
   if (quiet) return;
   layout(); wc?.focus();
+}
+// Suche bleibt offen (bis man sie schließt): nach einem Tab-Wechsel in der jetzt sichtbaren VCOM-Seite neu suchen
+function findRerun() {
+  if (!find.open || !find.text || active !== 'vcom') return;
+  setTimeout(() => { const wc = findWc(); if (wc && find.open) { try { wc.findInPage(find.text, { findNext: true }); } catch (e) {} } }, 150);
 }
 function findGo(dir) {
   const wc = findWc(); if (!wc || !find.text) return;

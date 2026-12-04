@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.30', d: '04.12.2026', items: [
+    { t: 'besser', s: 'VCOM: die Suche bleibt offen, bis du sie schließt – auch beim Wechsel zwischen Board, VCOM, pds und den VCOM-Tabs; zurück im VCOM-Tab wird gleich wieder markiert' }
+  ] },
   { v: '1.6.29', d: '02.12.2026', items: [
     { t: 'fehler', s: 'Windows: pds wandert beim Verschieben der App wieder sauber mit; kein kurzes Maximieren mehr beim Wechsel in den pds-Tab (nur noch einmal nach dem Login)' },
     { t: 'fehler', s: 'Startbildschirm und Update: die Punkte vor den Schritten sind rund und mittig zur Schrift' }
