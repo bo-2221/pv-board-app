@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.32', d: '04.12.2026', items: [
+    { t: 'besser', s: 'VCOM-Suche: X mittig im Knopf, Pfeil-Knöpfe enger zusammen' },
+    { t: 'besser', s: 'Start- und Update-Bildschirm: Kreise vor den Schritten sitzen jetzt auch unter Windows mittig zur Schrift' }
+  ] },
   { v: '1.6.31', d: '04.12.2026', items: [
     { t: 'besser', s: 'VCOM-Suche: Pfeil-Knöpfe direkt neben dem Feld, Trefferzahl im Feld, und ein X zum schnellen Löschen der Eingabe' }
   ] },
