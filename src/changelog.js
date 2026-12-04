@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.31', d: '04.12.2026', items: [
+    { t: 'besser', s: 'VCOM-Suche: Pfeil-Knöpfe direkt neben dem Feld, Trefferzahl im Feld, und ein X zum schnellen Löschen der Eingabe' }
+  ] },
   { v: '1.6.30', d: '04.12.2026', items: [
     { t: 'besser', s: 'VCOM: die Suche bleibt offen, bis du sie schließt – auch beim Wechsel zwischen Board, VCOM, pds und den VCOM-Tabs; zurück im VCOM-Tab wird gleich wieder markiert' }
   ] },

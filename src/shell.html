@@ -47,7 +47,11 @@
   .fb .fi:focus-within{border-color:#efbd30}
   .fb .fi svg{width:15px;height:15px;stroke:#9fb0c4;fill:none;stroke-width:2;flex:none}
   .fb input,.fb input:focus{flex:1;min-width:0;background:transparent!important;border:0!important;outline:0;box-shadow:none!important;padding:0!important;height:auto;color:#fff;font:13px system-ui}
-  .fb .fc{color:#9fb0c4;font-size:12px;min-width:74px}
+  .fb .fc{color:#9fb0c4;font-size:12px;white-space:nowrap;flex:none}
+  .fb .fc:empty{display:none}
+  .fb .fi .fclr{width:20px;height:20px;border-radius:50%;flex:none;background:#24395e;color:#c8d3e2;margin-right:-4px}
+  .fb .fi .fclr:hover{background:#33506f;color:#fff}.fb .fi .fclr svg{width:12px;height:12px;stroke-width:2.4}
+  .fb .fi .fclr[hidden]{display:none}
   .fb .fc.none{color:#ff9b8f}
   .fb button{width:28px;height:28px;border-radius:7px;border:0;background:transparent;color:#c8d3e2;display:grid;place-items:center;cursor:pointer}
   .fb button:hover{background:#24395e;color:#fff}.fb button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -256,8 +260,7 @@
 <div id="pdsBg" style="position:absolute;left:0;right:0;top:44px;bottom:0;background:var(--tabbg);display:none"></div>
 <div class="sub" id="sub"></div>
 <div class="fb" id="fb">
-  <div class="fi"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="fq" placeholder="Auf der Seite suchen …" autocomplete="off" spellcheck="false"></div>
-  <span class="fc" id="fcnt"></span>
+  <div class="fi"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="fq" placeholder="Auf der Seite suchen …" autocomplete="off" spellcheck="false"><span class="fc" id="fcnt"></span><button class="fclr" id="fClr" title="Eingabe löschen" hidden><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
   <button id="fPrev" title="Vorheriger Treffer (Umschalt+Eingabe)"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
   <button id="fNext" title="Nächster Treffer (Eingabe)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   <span class="sp"></span><span class="hint">Eingabe = nächster Treffer · Esc = schließen</span>
@@ -414,7 +417,8 @@ $('#bFiles').onclick = () => { const r = $('#bFiles').getBoundingClientRect(); p
 $('#bUpd').onclick = () => openUpd();
 /* Seitensuche im VCOM-Tab */
 let fT = null;
-$('#fq').addEventListener('input', () => { clearTimeout(fT); fT = setTimeout(() => pvb.findText($('#fq').value), 120); });
+$('#fq').addEventListener('input', () => { $('#fClr').hidden = !$('#fq').value; clearTimeout(fT); fT = setTimeout(() => pvb.findText($('#fq').value), 120); });
+$('#fClr').onclick = () => { const q = $('#fq'); q.value = ''; $('#fClr').hidden = true; clearTimeout(fT); pvb.findText(''); renderFind(st.find); q.focus(); };
 $('#fq').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); clearTimeout(fT); pvb.findGo(e.shiftKey ? 'prev' : 'next'); }
   else if (e.key === 'Escape') { e.preventDefault(); pvb.findClose(); }
@@ -422,7 +426,7 @@ $('#fq').addEventListener('keydown', e => {
 $('#fPrev').onclick = () => pvb.findGo('prev');
 $('#fNext').onclick = () => pvb.findGo('next');
 $('#fClose').onclick = () => pvb.findClose();
-pvb.on('find-focus', () => { const q = $('#fq'); q.focus(); q.select(); if (q.value) pvb.findText(q.value); });
+pvb.on('find-focus', () => { const q = $('#fq'); q.focus(); q.select(); $('#fClr').hidden = !q.value; if (q.value) pvb.findText(q.value); });
 function renderFind(f) {
   const fb = $('#fb'), on = !!(f && f.open); fb.classList.toggle('show', on);
   if (!on) return;
