@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.34', d: '07.12.2026', items: [
+    { t: 'neu', s: 'VCOM: Mittlere Maustaste (oder Strg+Klick) auf einen Link öffnet ihn als neuen Unter-Tab im Hintergrund statt in einem eigenen Fenster' },
+    { t: 'fehler', s: 'Windows: Ist „pds als Tab in der App“ ausgeschaltet, ist der pds-Tab jetzt wirklich ausgeblendet – pds läuft dann wie gewohnt als eigenes Programm' }
+  ] },
   { v: '1.6.33', d: '04.12.2026', items: [
     { t: 'besser', s: 'VCOM-Suche: Pfeile und Schließen-Kreuz sitzen auch unter Windows mittig in ihren Knöpfen' }
   ] },

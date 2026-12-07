@@ -295,11 +295,13 @@ function ensureVcom() {
   vcomLoadTab(vcomTab(vcomActive));
 }
 function vcomSelect(id) { if (!vcomTab(id)) return; const switched = id !== vcomActive; if (switched && find.open) { try { findWc()?.stopFindInPage('clearSelection'); } catch (e) {} } vcomActive = id; vcomLoadTab(vcomTab(id)); saveVcomTabs(); showTab('vcom'); }
-function vcomNew(url) {
+function vcomNew(url, bg) {   // bg: im Hintergrund öffnen (mittlere Maustaste) – der aktuelle Unter-Tab bleibt vorne
   ensureVcom();
   if (vcomTabs.length >= 12) { const old = vcomTabs.find(t => t.id !== vcomActive); if (old) vcomClose(old.id, true); }
   const t = { id: ++vcomSeq, view: null, url: url || conf().vcomUrl, title: 'VCOM' };
-  vcomTabs.push(t); vcomActive = t.id; vcomLoadTab(t); saveVcomTabs(); showTab('vcom');
+  const i = vcomTabs.findIndex(x => x.id === vcomActive); vcomTabs.splice(bg && i >= 0 ? i + 1 : vcomTabs.length, 0, t);
+  if (bg) { vcomLoadTab(t); saveVcomTabs(); sendState(); return; }
+  vcomActive = t.id; vcomLoadTab(t); saveVcomTabs(); showTab('vcom');
 }
 function vcomClose(id, quiet) {
   const i = vcomTabs.findIndex(t => t.id === id); if (i < 0) return;
@@ -412,6 +414,9 @@ function routeUrl(raw, from) {
 function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
+  if (from === 'vcom' && /tab$/.test(d.disposition || '')) {   // mittlere Maustaste / Strg+Klick: neuer VCOM-Unter-Tab statt eigenem Fenster
+    try { if (isVcom(new URL(u))) { vcomNew(u, d.disposition === 'background-tab'); return { action: 'deny' }; } } catch (e) {}
+  }
   if (from === 'vcom') {                                  // VCOM darf eigene Fenster öffnen (Berichte usw.)
     try { if (isVcom(new URL(u))) return allowChild(from); } catch (e) {}
   }
