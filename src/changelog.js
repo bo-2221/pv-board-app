@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.41', d: '07.12.2026', items: [
+    { t: 'besser', s: 'Wischgesten: großer Pfeil mit „Zurück“/„Vor“ am Rand, wird gelb, sobald geblättert wird; schnelles Vor und Zurück hintereinander klappt jetzt' }
+  ] },
   { v: '1.6.40', d: '07.12.2026', items: [
     { t: 'fehler', s: 'Wischgesten: funktionieren auch nach dem ersten Zurück weiter und auch in eingebetteten VCOM-Bereichen' }
   ] },
