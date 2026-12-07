@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
+          - os: macos-15          # Apple-Silicon-Rechner bei GitHub – deutlich schneller als Intel, baut arm64 und x64
             cmd: dist:mac
           - os: windows-latest
             cmd: dist:win
@@ -25,6 +25,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Zwischenspeicher: Pakete (node_modules) und die Electron-Downloads müssen nicht jedes Mal neu geladen werden
+      - name: Pakete aus Zwischenspeicher
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json') }}
+      - name: Electron-Downloads aus Zwischenspeicher
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/electron-cache
+            ${{ runner.temp }}/electron-builder-cache
+          key: eb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json') }}
+          restore-keys: eb-${{ runner.os }}-${{ runner.arch }}-
       - name: pds-Andock-Helfer bauen (Windows)
         if: runner.os == 'Windows'
         shell: powershell
@@ -38,10 +53,15 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: ./scripts/test-dock.ps1
-      - run: npm install
+      - run: npm install --no-audit --no-fund
+        if: steps.nm.outputs.cache-hit != 'true'
+        env:
+          ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
       - run: npm run ${{ matrix.cmd }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
+          ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
       - name: Versionsnummer lesen
         id: ver
         shell: bash
