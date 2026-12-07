@@ -415,7 +415,7 @@ function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
   if (from === 'vcom' && /tab$/.test(d.disposition || '')) {   // mittlere Maustaste / Strg+Klick: neuer VCOM-Unter-Tab statt eigenem Fenster
-    try { if (isVcom(new URL(u))) { vcomNew(u, d.disposition === 'background-tab'); return { action: 'deny' }; } } catch (e) {}
+    try { if (isVcom(new URL(u))) { vcomNew(u); return { action: 'deny' }; } } catch (e) {}   // neuer Unter-Tab kommt gleich nach vorne
   }
   if (from === 'vcom') {                                  // VCOM darf eigene Fenster öffnen (Berichte usw.)
     try { if (isVcom(new URL(u))) return allowChild(from); } catch (e) {}
