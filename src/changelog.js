@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.43', d: '07.12.2026', items: [
+    { t: 'fehler', s: 'Wischgesten: Pfeil links und rechts gleich groß (Seiten-Design wirkt nicht mehr darauf) und verschwindet nach dem Blättern zuverlässig' }
+  ] },
   { v: '1.6.42', d: '07.12.2026', items: [
     { t: 'besser', s: 'Wischgesten: Pfeil ohne Beschriftung' }
   ] },

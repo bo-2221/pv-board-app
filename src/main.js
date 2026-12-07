@@ -432,17 +432,20 @@ const SWIPE_JS = `(()=>{if(window.__pvbSw)return;window.__pvbSw=1;
   const canScroll=(el,dx)=>{for(;el&&el!==document.documentElement;el=el.parentElement){if(el.matches&&el.matches('canvas,.maplibregl-map,.leaflet-container,input,textarea,select'))return true;
     const cs=getComputedStyle(el);if(/(auto|scroll)/.test(cs.overflowX)&&el.scrollWidth>el.clientWidth+1){if(dx<0?el.scrollLeft>0:el.scrollLeft+el.clientWidth<el.scrollWidth-1)return true}}
     const d=document.scrollingElement;return d&&d.scrollWidth>d.clientWidth+1&&(dx<0?d.scrollLeft>0:d.scrollLeft+d.clientWidth<d.scrollWidth-1)};
-  const show=(p,back,ok)=>{if(!ui){ui=document.createElement('div');ui.style.cssText='position:fixed;top:50%;z-index:2147483647;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;transition:opacity .12s;font:600 13px system-ui,-apple-system,sans-serif';
-      ui.innerHTML='<div data-c style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 22px rgba(0,0,0,.35);transition:background .12s,color .12s"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>';document.documentElement.appendChild(ui)}
-    const c=ui.querySelector('[data-c]');c.querySelector('svg').style.transform=back?'':'scaleX(-1)';
-    c.style.background=ok?'#fab90f':'rgba(20,24,30,.85)';c.style.color=ok?'#181b20':'#fff';
-    const x=(12+p*40)+'px';ui.style.left=back?x:'';ui.style.right=back?'':x;ui.style.opacity=p<.1?0:Math.min(1,.35+p)};
+  let ring=null,hideT=0;
+  const show=(p,back,ok)=>{if(!ui||!ui.isConnected){ui=document.createElement('div');ui.style.cssText='all:initial;position:fixed;top:50%;left:0;z-index:2147483647;pointer-events:none;opacity:0;transition:opacity .12s';   /* eigene Ebene (Shadow DOM) – Seiten-CSS ändert Größe/Form nicht */
+      const sh=ui.attachShadow({mode:'open'});sh.innerHTML='<style>:host{all:initial}div{box-sizing:border-box;width:64px;height:64px;margin-top:-32px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 22px rgba(0,0,0,.35);transition:background .12s,color .12s}svg{display:block;width:30px;height:30px;flex:none}</style><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>';
+      ring=sh.querySelector('div');document.documentElement.appendChild(ui)}
+    ring.querySelector('svg').style.transform=back?'':'scaleX(-1)';ring.style.background=ok?'#fab90f':'rgba(20,24,30,.85)';ring.style.color=ok?'#181b20':'#fff';
+    const x=12+p*40;ui.style.left=back?x+'px':(innerWidth-64-x)+'px';ui.style.opacity=p<.1?0:Math.min(1,.35+p);
+    clearTimeout(hideT);hideT=setTimeout(()=>{if(ui)ui.style.opacity=0},ok?260:220)};   /* nach dem Wischen immer wieder ausblenden */
+  addEventListener('pageshow',()=>{if(ui)ui.style.opacity=0;acc=0;done=false});
   const end=()=>{acc=0;done=false;if(ui)ui.style.opacity=0};
   addEventListener('wheel',e=>{if(e.ctrlKey)return;const now=Date.now();if(now-t>160||(done&&now-doneAt>700)||(done&&Math.abs(e.deltaX)>4&&Math.sign(e.deltaX)!==dir))end();t=now;   /* Gegenrichtung gibt sofort frei – schnelles Vor/Zurück */
     if(done||Math.abs(e.deltaX)<=Math.abs(e.deltaY)){if(!done&&Math.abs(e.deltaY)>Math.abs(e.deltaX)*2+4)end();return}
     if(canScroll(e.target,e.deltaX)){end();return}
     acc+=e.deltaX;const p=Math.min(1,Math.abs(acc)/150);show(p,acc<0,p>=1);
-    if(p>=1){done=true;doneAt=now;dir=Math.sign(acc);console.log('PVB-NAV:'+(acc<0?'back':'forward'));setTimeout(()=>{if(ui)ui.style.opacity=0},260)}},{passive:true,capture:true});})()`;
+    if(p>=1){done=true;doneAt=now;dir=Math.sign(acc);console.log('PVB-NAV:'+(acc<0?'back':'forward'))}},{passive:true,capture:true});})()`;
 function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
