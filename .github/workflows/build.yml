@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15          # Apple-Silicon-Rechner bei GitHub – deutlich schneller als Intel, baut arm64 und x64
+          - os: macos-15-intel    # Apple-Silicon-Rechner (macos-15) war schneller, hing am 07.12. aber 15+ Min. in der Warteschlange – Intel ist zuverlässig
             cmd: dist:mac
           - os: windows-latest
             cmd: dist:win
