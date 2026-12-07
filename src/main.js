@@ -92,6 +92,7 @@ function createWindow() {
     icon: path.join(__dirname, '..', 'build', IS_WIN ? 'icon-win.png' : 'icon.png'),   // Windows: Symbol füllt die Kachel ganz aus
     webPreferences: { preload: path.join(__dirname, 'shell-preload.js'), contextIsolation: true, sandbox: true, spellcheck: false }
   });
+  win.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') action('back'); else if (cmd === 'browser-forward') action('forward'); });   // Maustasten Zurück/Vor (Windows)
   if (!IS_MAC) win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'shell.html'));
   win.webContents.on('before-input-event', shortcut);
@@ -183,6 +184,13 @@ function makeView(id, tab) {
     });
     wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); if (id === 'board' && boot.on && !boot.board) { boot.board = true; sendState(); bootCheck(); } });
   }
+  if (id === 'board' || id === 'vcom') { wc.on('did-navigate', () => sendState()); wc.on('did-navigate-in-page', () => sendState()); }   // Vor/Zurück-Knöpfe aktuell halten
+  if (id === 'vcom') {   // mittlere Maustaste auf einen Link → neuer Unter-Tab (auch am Mac, wo Electron das sonst nicht macht)
+    wc.on('dom-ready', () => wc.executeJavaScript(`(()=>{if(window.__pvbMid)return;window.__pvbMid=1;
+      const L=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');return a&&/^https?:/i.test(a.href)?a:null};
+      addEventListener('mousedown',e=>{if(e.button===1&&L(e))e.preventDefault()},true);
+      addEventListener('auxclick',e=>{if(e.button!==1)return;const a=L(e);if(!a)return;e.preventDefault();e.stopPropagation();window.open(a.href,'_blank','pvbtab=1')},true)})()`).catch(() => {}));
+  }
   if (id === 'vcom') {
     wc.on('found-in-page', (_e, res) => { if (!find.open) return; find.n = res.matches || 0; find.i = res.activeMatchOrdinal || 0; sendState(); });
     wc.on('did-finish-load', () => vcomFill(wc));
@@ -261,6 +269,7 @@ function sendState() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send('state', {
     active, settingsOpen, isMac: IS_MAC, pdsEnabled: pdsTabOn(),
+    nav: (() => { try { const h = active !== 'pds' && curView()?.webContents.navigationHistory; return { back: !!h?.canGoBack(), fwd: !!h?.canGoForward() }; } catch (e) { return { back: false, fwd: false }; } })(),
     pds: { phase: pds.phase, msg: pds.tmp || pds.msg, secs: pds.secs },
     find: { open: find.open && active === 'vcom', n: find.n, i: find.i },
     vcomClosed: { n: vcomClosed.length, last: vcomClosed.length ? vcomClosed[vcomClosed.length - 1].title : '' },
@@ -351,6 +360,7 @@ function shortcut(e, input) {
   else if (active === 'vcom' && mod && !input.shift && !input.alt && kl === 'f') h = () => openFind();
   else if (active === 'vcom' && find.open && mod && kl === 'g') h = () => findGo(input.shift ? 'prev' : 'next');
   else if (active === 'vcom' && find.open && k === 'Escape') h = () => closeFind();
+  else if (!IS_MAC && input.alt && !input.control && !input.shift && (k === 'ArrowLeft' || k === 'ArrowRight') && active !== 'pds') h = () => action(k === 'ArrowLeft' ? 'back' : 'forward');   // wie im Browser
   else if (active === 'vcom' && mod && !input.shift && kl === 't') h = () => vcomNew();
   else if (active === 'vcom' && mod && input.shift && kl === 't') h = () => vcomReopen();
   else if (active === 'vcom' && mod && !input.shift && kl === 'w' && vcomTabs.length > 1) h = () => vcomClose(vcomActive);
@@ -414,7 +424,7 @@ function routeUrl(raw, from) {
 function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
-  if (from === 'vcom' && /tab$/.test(d.disposition || '')) {   // mittlere Maustaste / Strg+Klick: neuer VCOM-Unter-Tab statt eigenem Fenster
+  if (from === 'vcom' && (/tab$/.test(d.disposition || '') || /pvbtab/.test(d.features || ''))) {   // mittlere Maustaste / Strg+Klick: neuer VCOM-Unter-Tab statt eigenem Fenster
     try { if (isVcom(new URL(u))) { vcomNew(u); return { action: 'deny' }; } } catch (e) {}   // neuer Unter-Tab kommt gleich nach vorne
   }
   if (from === 'vcom') {                                  // VCOM darf eigene Fenster öffnen (Berichte usw.)
@@ -1161,6 +1171,7 @@ function buildMenu() {
       ...tabs, { type: 'separator' },
       { label: 'Neu laden', accelerator: 'CmdOrCtrl+R', click: () => action('reload') },
       { label: 'Zurück', accelerator: 'CmdOrCtrl+[', click: () => action('back') },
+      { label: 'Vor', accelerator: 'CmdOrCtrl+]', click: () => action('forward') },
       { type: 'separator' },
       { label: 'Entwicklerwerkzeuge', accelerator: IS_MAC ? 'Alt+Cmd+I' : 'Ctrl+Shift+I', click: () => curView()?.webContents.openDevTools({ mode: 'detach' }) },
       { role: 'togglefullscreen', label: 'Vollbild' }] },
@@ -1176,6 +1187,7 @@ function action(a) {
     else v?.webContents.reload();
   }
   if (a === 'back' && v?.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack();
+  if (a === 'forward' && v?.webContents.navigationHistory.canGoForward()) v.webContents.navigationHistory.goForward();
   if (a === 'home') { if (active === 'board') v?.webContents.loadURL(conf().boardUrl); if (active === 'vcom') v?.webContents.loadURL(conf().vcomUrl); }
   if (a === 'vcom-new') vcomNew();
   if (a === 'external') { const u = v?.webContents.getURL(); if (u && /^https?:/.test(u) && active !== 'pds') shell.openExternal(u); }
