@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.45', d: '07.12.2026', items: [
+    { t: 'fehler', s: 'Wischgesten in VCOM: Der gelbe Pfeil erscheint nach dem Blättern nicht mehr ein zweites Mal.' },
+  ] },
   { v: '1.6.44', d: '07.12.2026', items: [
     { t: 'besser', s: 'Updates sind schneller da: Die Mac-Version wird jetzt auf einem Apple-Silicon-Rechner gebaut, und Pakete werden zwischengespeichert.' },
   ] },
