@@ -437,8 +437,8 @@ const SWIPE_JS = `(()=>{if(window.__pvbSw)return;window.__pvbSw=1;
   addEventListener('wheel',e=>{if(e.ctrlKey)return;const now=Date.now();if(now-t>350)end();t=now;
     if(done||Math.abs(e.deltaX)<Math.abs(e.deltaY)*1.5){if(!done&&Math.abs(e.deltaY)>Math.abs(e.deltaX))end();return}
     if(canScroll(e.target,e.deltaX)){end();return}
-    acc+=e.deltaX;const p=Math.min(1,Math.abs(acc)/220);show(p,acc<0);
-    if(p>=1){done=true;console.log('PVB-NAV:'+(acc<0?'back':'forward'));setTimeout(()=>{if(ui)ui.style.opacity=0},180)}},{passive:true,capture:true});})()`;
+    acc+=e.deltaX;const p=Math.min(1,Math.abs(acc)/220);show(p,acc>0);
+    if(p>=1){done=true;console.log('PVB-NAV:'+(acc>0?'back':'forward'));setTimeout(()=>{if(ui)ui.style.opacity=0},180)}},{passive:true,capture:true});})()`;
 function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
