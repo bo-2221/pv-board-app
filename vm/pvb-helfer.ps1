@@ -15,7 +15,7 @@
 param([switch]$Einrichten)
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Version = '1.7'
+$Version = '1.8'
 $LoginFile = Join-Path $env:LOCALAPPDATA 'PV-Board\pds-anmeldung.xml'
 $LogFile = Join-Path $env:TEMP 'pvb-helfer.log'
 function HLog($t) {
@@ -200,11 +200,16 @@ function Maximizable($h) {
   ($z[0] -ge 700) -and ($z[1] -ge 500)
 }
 # nur das pds-Hauptfenster ("pds Software [...]") und nur einmal - andere Fenster (z. B. Suche) und spaeteres Verkleinern bleiben unangetastet
+# Weitere grosse Fenster (z. B. Telefon), die neben dem Hauptfenster aufgehen, bleiben wie pds sie oeffnet.
 function AutoMax {
-  foreach ($h in PdsWindows) {
+  $all = @(PdsWindows)
+  foreach ($h in $all) {
     if (-not $done.Add($h.ToInt64())) { continue }
     if (-not (Maximizable $h)) { [void]$done.Remove($h.ToInt64()); continue }      # (noch) kein grosses Fenster: spaeter nochmal ansehen
     if ([PvbWin]::Title($h) -notmatch '^pds Software') { continue }
+    if ([PvbWin]::Title($h) -match '(?i)telefon') { continue }
+    $others = @($all | Where-Object { ($_ -ne $h) -and (Maximizable $_) })
+    if ($others.Count) { HLog ('Fenster nicht maximiert (Hauptfenster ist schon offen): "' + [PvbWin]::Title($h) + '"'); continue }
     if (-not [PvbWin]::IsZoomed($h)) { [void][PvbWin]::ShowWindow($h, 3); HLog ('pds-Hauptfenster maximiert: "' + [PvbWin]::Title($h) + '"') }
   }
 }
