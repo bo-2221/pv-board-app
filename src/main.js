@@ -186,8 +186,8 @@ function makeView(id, tab) {
     wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); if (id === 'board' && boot.on && !boot.board) { boot.board = true; sendState(); bootCheck(); } });
   }
   if (id === 'board' || id === 'vcom') { wc.on('did-navigate', () => sendState()); wc.on('did-navigate-in-page', () => sendState());   // Vor/Zurück-Knöpfe aktuell halten
-    const swInj = () => { try { for (const f of wc.mainFrame.framesInSubtree) f.executeJavaScript(SWIPE_JS).catch(() => {}); } catch (e) {} };   // auch in eingebetteten Rahmen (VCOM)
-    wc.on('dom-ready', swInj); wc.on('did-frame-finish-load', swInj); wc.on('did-navigate-in-page', swInj);   // Wischen nach links/rechts (Trackpad, Magic Mouse) = zurück/vor
+    const swInj = () => { try { const h = wc.navigationHistory, can = `;window.__pvbCan=[${!!h.canGoBack()},${!!h.canGoForward()}]`; for (const f of wc.mainFrame.framesInSubtree) f.executeJavaScript(SWIPE_JS + can).catch(() => {}); } catch (e) {} };   // dazu: geht es zurück/vor? (sonst kein Pfeil)   // auch in eingebetteten Rahmen (VCOM)
+    wc.on('dom-ready', swInj); wc.on('did-frame-finish-load', swInj); wc.on('did-navigate-in-page', swInj); wc.on('did-navigate', swInj);   // Wischen nach links/rechts (Trackpad, Magic Mouse) = zurück/vor
     wc.on('console-message', (e, ...a) => { const msg = typeof e?.message === 'string' ? e.message : String(a[1] || ''); if (msg === 'PVB-NAV:back' || msg === 'PVB-NAV:forward') { if (curView()?.webContents === wc) action(msg.slice(8)); } });
   }
   if (id === 'vcom') {   // mittlere Maustaste auf einen Link → neuer Unter-Tab (auch am Mac, wo Electron das sonst nicht macht)
@@ -428,7 +428,7 @@ function routeUrl(raw, from) {
 
 /* Wischgeste wie im Browser: waagerechtes Scrollen über den Seitenrand hinaus → zurück/vor. Nicht über Karten oder Bereichen, die selbst seitlich scrollen. */
 const SWIPE_JS = `(()=>{if(window.__pvbSw)return;window.__pvbSw=1;
-  let acc=0,lo=1e9,t=Date.now(),done=false,doneAt=0,dir=0,ui=null,armed=false;   /* neu geladene Seite: Nachschwung des letzten Wischens erst auslaufen lassen */
+  let acc=0,lo=1e9,t=Date.now(),done=true,doneAt=0,dir=0,ui=null;   /* neu geladene Seite startet gesperrt: Nachschwung des letzten Wischens läuft aus, ein neuer (stärker werdender) Wisch gibt sofort frei */
   const canScroll=(el,dx)=>{for(;el&&el!==document.documentElement;el=el.parentElement){if(el.matches&&el.matches('canvas,.maplibregl-map,.leaflet-container,input,textarea,select'))return true;
     const cs=getComputedStyle(el);if(/(auto|scroll)/.test(cs.overflowX)&&el.scrollWidth>el.clientWidth+1){if(dx<0?el.scrollLeft>0:el.scrollLeft+el.clientWidth<el.scrollWidth-1)return true}}
     const d=document.scrollingElement;return d&&d.scrollWidth>d.clientWidth+1&&(dx<0?d.scrollLeft>0:d.scrollLeft+d.clientWidth<d.scrollWidth-1)};
@@ -439,12 +439,13 @@ const SWIPE_JS = `(()=>{if(window.__pvbSw)return;window.__pvbSw=1;
     ring.querySelector('svg').style.transform=back?'':'scaleX(-1)';ring.style.background=ok?'#fab90f':'rgba(20,24,30,.85)';ring.style.color=ok?'#181b20':'#fff';
     const x=12+p*40;ui.style.left=back?x+'px':(innerWidth-64-x)+'px';ui.style.opacity=p<.1?0:Math.min(1,.35+p);
     clearTimeout(hideT);hideT=setTimeout(()=>{if(ui)ui.style.opacity=0},ok?260:220)};   /* nach dem Wischen immer wieder ausblenden */
-  addEventListener('pageshow',()=>{if(ui)ui.style.opacity=0;acc=0;done=false;armed=false;t=Date.now()});
+  addEventListener('pageshow',()=>{if(ui)ui.style.opacity=0;acc=0;done=true;doneAt=0;lo=1e9;dir=0;t=Date.now()});
   const end=()=>{acc=0;done=false;if(ui)ui.style.opacity=0};
-  addEventListener('wheel',e=>{if(e.ctrlKey)return;const now=Date.now();if(!armed){if(now-t<200){t=now;return}armed=true}const ax=Math.abs(e.deltaX);if(done)lo=Math.min(lo,ax);if(now-t>160||(done&&now-doneAt>250&&ax>lo*2+6)||(done&&ax>4&&Math.sign(e.deltaX)!==dir))end();t=now;   /* Nachschwung (abklingend) bleibt gesperrt; erst ein neuer, stärker werdender Wisch gibt frei */   /* Gegenrichtung gibt sofort frei – schnelles Vor/Zurück */
+  addEventListener('wheel',e=>{if(e.ctrlKey)return;const now=Date.now();const ax=Math.abs(e.deltaX);if(done)lo=Math.min(lo,ax);if(now-t>160||(done&&now-doneAt>250&&ax>lo*2+6)||(done&&dir&&ax>4&&Math.sign(e.deltaX)!==dir))end();t=now;   /* Nachschwung (abklingend) bleibt gesperrt; erst ein neuer, stärker werdender Wisch gibt frei */   /* Gegenrichtung gibt sofort frei – schnelles Vor/Zurück */
     if(done||Math.abs(e.deltaX)<=Math.abs(e.deltaY)){if(!done&&Math.abs(e.deltaY)>Math.abs(e.deltaX)*2+4)end();return}
     if(canScroll(e.target,e.deltaX)){end();return}
-    acc+=e.deltaX;const p=Math.min(1,Math.abs(acc)/150);show(p,acc<0,p>=1);
+    acc+=e.deltaX;acc=Math.max(-150,Math.min(150,acc));const C=window.__pvbCan;if(C&&!(acc<0?C[0]:C[1])){if(ui)ui.style.opacity=0;return}   /* am Anfang/Ende des Verlaufs: kein Pfeil */
+    const p=Math.min(1,Math.abs(acc)/150);show(p,acc<0,p>=1);
     if(p>=1){done=true;doneAt=now;lo=1e9;dir=Math.sign(acc);console.log('PVB-NAV:'+(acc<0?'back':'forward'))}},{passive:true,capture:true});})()`;
 function openHandler(from, d) {
   const u = d.url || '';
