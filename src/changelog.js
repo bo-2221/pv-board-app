@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.39', d: '07.12.2026', items: [
+    { t: 'fehler', s: 'Wischgesten ohne Zusatzprogramm: Richtung wie in Safari (nach rechts wischen = zurück) und schon bei kürzerem Wischen; leichtes Schräg-Wischen bricht nicht mehr ab' }
+  ] },
   { v: '1.6.38', d: '07.12.2026', items: [
     { t: 'fehler', s: 'Wischgesten andersherum: Wischen nach rechts geht zurück, nach links vor – wie in Safari' }
   ] },
