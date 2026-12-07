@@ -1,6 +1,10 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.37', d: '07.12.2026', items: [
+    { t: 'neu', s: 'Wischen nach links/rechts auf Trackpad und Magic Mouse blättert zurück bzw. vor – mit kleinem Pfeil am Rand; nicht über Karten oder Bereichen, die selbst seitlich scrollen' },
+    { t: 'besser', s: 'Neu laden sitzt jetzt zwischen den Pfeilen Zurück und Vor' }
+  ] },
   { v: '1.6.36', d: '07.12.2026', items: [
     { t: 'neu', s: 'Vor-Knopf neben Zurück und Neu laden; beide werden grau, wenn es nicht weiter geht. Auch mit Cmd+] bzw. Alt+Pfeil und den Zurück/Vor-Tasten der Maus (Windows)' },
     { t: 'besser', s: 'VCOM: Mittlere Maustaste öffnet Links auch am Mac als neuen Unter-Tab' }

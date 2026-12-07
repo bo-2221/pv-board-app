@@ -92,6 +92,7 @@ function createWindow() {
     icon: path.join(__dirname, '..', 'build', IS_WIN ? 'icon-win.png' : 'icon.png'),   // Windows: Symbol füllt die Kachel ganz aus
     webPreferences: { preload: path.join(__dirname, 'shell-preload.js'), contextIsolation: true, sandbox: true, spellcheck: false }
   });
+  win.on('swipe', (_e, dir) => { if (dir === 'right') action('back'); else if (dir === 'left') action('forward'); });   // Mac: Wischen mit drei Fingern
   win.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') action('back'); else if (cmd === 'browser-forward') action('forward'); });   // Maustasten Zurück/Vor (Windows)
   if (!IS_MAC) win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'shell.html'));
@@ -184,7 +185,10 @@ function makeView(id, tab) {
     });
     wc.on('did-finish-load', () => { tries = 0; setTimeout(repaint, 30); if (id === 'board' && boot.on && !boot.board) { boot.board = true; sendState(); bootCheck(); } });
   }
-  if (id === 'board' || id === 'vcom') { wc.on('did-navigate', () => sendState()); wc.on('did-navigate-in-page', () => sendState()); }   // Vor/Zurück-Knöpfe aktuell halten
+  if (id === 'board' || id === 'vcom') { wc.on('did-navigate', () => sendState()); wc.on('did-navigate-in-page', () => sendState());   // Vor/Zurück-Knöpfe aktuell halten
+    wc.on('dom-ready', () => wc.executeJavaScript(SWIPE_JS).catch(() => {}));   // Wischen nach links/rechts (Trackpad, Magic Mouse) = zurück/vor
+    wc.on('console-message', (e, ...a) => { const msg = typeof e?.message === 'string' ? e.message : String(a[1] || ''); if (msg === 'PVB-NAV:back' || msg === 'PVB-NAV:forward') { if (curView()?.webContents === wc) action(msg.slice(8)); } });
+  }
   if (id === 'vcom') {   // mittlere Maustaste auf einen Link → neuer Unter-Tab (auch am Mac, wo Electron das sonst nicht macht)
     wc.on('dom-ready', () => wc.executeJavaScript(`(()=>{if(window.__pvbMid)return;window.__pvbMid=1;
       const L=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');return a&&/^https?:/i.test(a.href)?a:null};
@@ -421,6 +425,20 @@ function routeUrl(raw, from) {
   return false;
 }
 
+/* Wischgeste wie im Browser: waagerechtes Scrollen über den Seitenrand hinaus → zurück/vor. Nicht über Karten oder Bereichen, die selbst seitlich scrollen. */
+const SWIPE_JS = `(()=>{if(window.__pvbSw)return;window.__pvbSw=1;
+  let acc=0,t=0,done=false,ui=null;
+  const canScroll=(el,dx)=>{for(;el&&el!==document.documentElement;el=el.parentElement){if(el.matches&&el.matches('canvas,.maplibregl-map,.leaflet-container,input,textarea,select'))return true;
+    const cs=getComputedStyle(el);if(/(auto|scroll)/.test(cs.overflowX)&&el.scrollWidth>el.clientWidth+1){if(dx<0?el.scrollLeft>0:el.scrollLeft+el.clientWidth<el.scrollWidth-1)return true}}
+    const d=document.scrollingElement;return d&&d.scrollWidth>d.clientWidth+1&&(dx<0?d.scrollLeft>0:d.scrollLeft+d.clientWidth<d.scrollWidth-1)};
+  const show=(p,back)=>{if(!ui){ui=document.createElement('div');ui.style.cssText='position:fixed;top:50%;z-index:2147483647;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:rgba(30,40,55,.82);color:#fff;display:grid;place-items:center;pointer-events:none;transition:opacity .15s;font:22px system-ui';document.documentElement.appendChild(ui)}
+    ui.textContent=back?'\u2039':'\u203A';ui.style.left=back?(8+p*28)+'px':'';ui.style.right=back?'':(8+p*28)+'px';ui.style.opacity=p<.15?0:Math.min(1,p)};
+  const end=()=>{acc=0;done=false;if(ui)ui.style.opacity=0};
+  addEventListener('wheel',e=>{if(e.ctrlKey)return;const now=Date.now();if(now-t>350)end();t=now;
+    if(done||Math.abs(e.deltaX)<Math.abs(e.deltaY)*1.5){if(!done&&Math.abs(e.deltaY)>Math.abs(e.deltaX))end();return}
+    if(canScroll(e.target,e.deltaX)){end();return}
+    acc+=e.deltaX;const p=Math.min(1,Math.abs(acc)/220);show(p,acc<0);
+    if(p>=1){done=true;console.log('PVB-NAV:'+(acc<0?'back':'forward'));setTimeout(()=>{if(ui)ui.style.opacity=0},180)}},{passive:true,capture:true});})()`;
 function openHandler(from, d) {
   const u = d.url || '';
   if (!u || u === 'about:blank' || u.startsWith('blob:') || u.startsWith('data:')) return allowChild(from);
