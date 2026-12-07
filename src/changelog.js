@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.40', d: '07.12.2026', items: [
+    { t: 'fehler', s: 'Wischgesten: funktionieren auch nach dem ersten Zurück weiter und auch in eingebetteten VCOM-Bereichen' }
+  ] },
   { v: '1.6.39', d: '07.12.2026', items: [
     { t: 'fehler', s: 'Wischgesten ohne Zusatzprogramm: Richtung wie in Safari (nach rechts wischen = zurück) und schon bei kürzerem Wischen; leichtes Schräg-Wischen bricht nicht mehr ab' }
   ] },
