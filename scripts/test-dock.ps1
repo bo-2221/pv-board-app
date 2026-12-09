@@ -139,7 +139,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::Run(`$p)
 "@
 $cfFile = Join-Path $env:RUNNER_TEMP 'closeform.ps1'; Set-Content $cfFile $cf
-$cp = Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cfFile -PassThru; Start-Sleep -Seconds 3
+$cp = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cfFile -PassThru; Start-Sleep -Seconds 5
 $h = [Diagnostics.Process]::Start($psi)
 $h.StandardInput.WriteLine('close'); $h.StandardInput.WriteLine('exit'); $h.StandardInput.Close()
 if (-not $h.WaitForExit(30000)) { $h.Kill() }
