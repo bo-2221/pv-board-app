@@ -1,7 +1,7 @@
 // PV-Board: pds-Fenster in die App einpassen (Windows). C# 5, nur ASCII.
 // Wird von der App einmal zu pvb-dock-<hash>.exe kompiliert und ueber stdin/stdout gesteuert.
-// Befehle (je Zeile): app <hwnd> <leisteDip> | dock | undock | notitle 0|1 | front | scan | login <b64 user> <b64 passwort> | exit
-// Meldungen: state main|login|none <hwnd> <titel> | fg | min | login ok|<grund> | log <text>
+// Befehle (je Zeile): app <hwnd> <leisteDip> | dock | undock | notitle 0|1 | front | scan | login <b64 user> <b64 passwort> | close | exit
+// Meldungen: state main|login|none <hwnd> <titel> | fg | min | login ok|<grund> | closed ok|<grund> | log <text>
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -31,6 +31,7 @@ public static class PvbDock {
   [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -115,6 +116,46 @@ public static class PvbDock {
     return "";
   }
   static bool FrontWin(IntPtr h) { return Front(h); }
+  // Rueckfrage von pds mit "Ja" beantworten: Alt+J; ist danach noch offen (z. B. "Nein" vorausgewaehlt), Umschalt+Tab und Leertaste
+  static bool PressYes(IntPtr h) {
+    if (!Front(h)) { Thread.Sleep(200); if (!Front(h)) return false; }
+    Thread.Sleep(250);
+    if (GetForegroundWindow() != h) return false;
+    Down(0x12); Tap(0x4A); Up(0x12);
+    Thread.Sleep(700);
+    if (IsWindow(h) && IsWindowVisible(h) && GetForegroundWindow() == h) { Combo(0x10, 0x09); Thread.Sleep(120); Tap(0x20); }
+    return true;
+  }
+  // pds sauber beenden (App wird geschlossen): Fenster schliessen, Rueckfragen mit Ja beantworten, bis kein pds-Fenster mehr offen ist
+  static string ClosePds() {
+    Scan();
+    IntPtr target = pds != IntPtr.Zero ? pds : login;
+    if (target == IntPtr.Zero) return "nicht offen";
+    uint ppid; GetWindowThreadProcessId(target, out ppid);
+    Release(); docked = false;
+    Out("log Beenden: pds-Fenster \"" + Clean(Title(target)) + "\" wird geschlossen");
+    PostMessage(target, 0x10, IntPtr.Zero, IntPtr.Zero);
+    HashSet<long> pressed = new HashSet<long>();
+    DateTime t0 = DateTime.Now;
+    while ((DateTime.Now - t0).TotalSeconds < 20) {
+      Thread.Sleep(400);
+      IntPtr d = IntPtr.Zero; bool any = false;
+      EnumWindows(delegate (IntPtr w, IntPtr l) {
+        if (!IsWindowVisible(w)) return true;
+        uint pid; GetWindowThreadProcessId(w, out pid);
+        if (pid != ppid) return true;
+        RECT r; GetWindowRect(w, out r);
+        bool dlgSize = (r.R - r.L) >= 150 && (r.B - r.T) >= 80;
+        if (Title(w).Length == 0 && !dlgSize) return true;
+        any = true;
+        if (w != target && dlgSize && d == IntPtr.Zero && !pressed.Contains(w.ToInt64())) d = w;
+        return true;
+      }, IntPtr.Zero);
+      if (!any) { pds = IntPtr.Zero; login = IntPtr.Zero; return "ok"; }
+      if (d != IntPtr.Zero) { pressed.Add(d.ToInt64()); bool ok = PressYes(d); Out("log Beenden: Rueckfrage \"" + Clean(Title(d)) + "\" mit Ja beantwortet: " + (ok ? "ja" : "nicht nach vorne")); }
+    }
+    return "nach 20 s noch offen";
+  }
 
   static void Out(string s) { lock (lk) { try { Console.Out.WriteLine(s); Console.Out.Flush(); } catch { } } }
   static string Title(IntPtr h) { StringBuilder b = new StringBuilder(300); GetWindowTextW(h, b, 300); return b.ToString(); }
@@ -348,6 +389,8 @@ public static class PvbDock {
           Out("login " + (res.Length == 0 ? "ok" : res));
         } catch (Exception ex) { Out("login Fehler: " + Clean(ex.Message)); }
         break;
+      case "close":
+        Out("closed " + ClosePds()); break;
       case "exit":
         Release(); quit = true; PostQuitMessage(0); break;
     }

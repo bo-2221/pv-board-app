@@ -124,3 +124,28 @@ Write-Host "Rueckfrage: PressYes=$ok, gewaehlt: $got"
 Stop-Process -Id $yp.Id -Force -ErrorAction SilentlyContinue
 if ($got -ne 'ja') { throw 'Rueckfrage nicht mit Ja beantwortet' }
 Write-Host 'Ja-Antwort klappt'
+
+# --- Beenden: pds-Fenster schliessen, Rueckfrage ("Nein" vorausgewaehlt) mit Ja beantworten ---
+$cres = Join-Path $env:RUNNER_TEMP 'close-res.txt'; Remove-Item $cres -ErrorAction SilentlyContinue
+$cf = @"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+`$p = New-Object Windows.Forms.Form; `$p.Text = 'pds Software Client - Beenden'; `$p.StartPosition = 'Manual'; `$p.Bounds = New-Object Drawing.Rectangle 200,150,900,650
+`$p.Add_FormClosing({ param(`$s, `$e)
+  `$f = New-Object Windows.Forms.Form; `$f.Text = 'Beenden'; `$f.FormBorderStyle = 'FixedDialog'; `$f.StartPosition = 'Manual'; `$f.Bounds = New-Object Drawing.Rectangle 400,300,420,180
+  `$j = New-Object Windows.Forms.Button; `$j.Text = '&Ja'; `$j.Location = New-Object Drawing.Point 220,100; `$j.DialogResult = 'Yes'
+  `$n = New-Object Windows.Forms.Button; `$n.Text = '&Nein'; `$n.Location = New-Object Drawing.Point 310,100; `$n.DialogResult = 'No'
+  `$f.Controls.AddRange(@(`$j, `$n)); `$f.AcceptButton = `$n; `$f.Add_Shown({ `$f.Activate(); `$n.Focus() })
+  `$r = `$f.ShowDialog(`$p); [IO.File]::WriteAllText('$cres', [string]`$r); if (`$r -ne 'Yes') { `$e.Cancel = `$true } })
+[Windows.Forms.Application]::Run(`$p)
+"@
+$cfFile = Join-Path $env:RUNNER_TEMP 'closeform.ps1'; Set-Content $cfFile $cf
+$cp = Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cfFile -PassThru; Start-Sleep -Seconds 3
+$h = [Diagnostics.Process]::Start($psi)
+$h.StandardInput.WriteLine('close'); $h.StandardInput.WriteLine('exit'); $h.StandardInput.Close()
+if (-not $h.WaitForExit(30000)) { $h.Kill() }
+$out = $h.StandardOutput.ReadToEnd(); $out -split "`n" | ForEach-Object { if ($_.Trim()) { Write-Host ('> ' + $_.Trim()) } }
+$got = if (Test-Path $cres) { Get-Content $cres } else { '(keine Rueckfrage)' }
+Write-Host "Beenden: Rueckfrage $got"
+Stop-Process -Id $cp.Id -Force -ErrorAction SilentlyContinue
+if ($got -ne 'Yes' -or $out -notmatch 'closed ok') { throw 'pds beim Beenden nicht sauber geschlossen' }
+Write-Host 'Beenden klappt'

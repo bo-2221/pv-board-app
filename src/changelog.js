@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.48', d: '09.12.2026', items: [
+    { t: 'neu', s: 'Windows: Beim Beenden der App wird pds zuerst geschlossen und seine Rückfrage mit „Ja“ bestätigt. Bei einem Update läuft pds weiter.' },
+  ] },
   { v: '1.6.47', d: '07.12.2026', items: [
     { t: 'besser', s: 'Wischgesten: Am Anfang oder Ende des Verlaufs erscheint kein Pfeil mehr.' },
     { t: 'besser', s: 'Wischgesten in VCOM: Schnelles Wischen hintereinander wird nach dem Laden der Seite sofort erkannt.' },

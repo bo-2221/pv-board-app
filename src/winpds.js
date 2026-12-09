@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+let closeDone = null;
 let proc = null, buf = '', handlers = {}, building = null, fails = 0, stopped = true, listBuf = null, listDone = null, lastErr = '';
 const sent = { dock: null, notitle: null };
 
@@ -42,6 +43,7 @@ function onLine(l) {
   } else if (l === 'fg') handlers.fg && handlers.fg();
   else if (l === 'min') handlers.min && handlers.min();
   else if (l.startsWith('login ')) handlers.login && handlers.login(l.slice(6));
+  else if (l.startsWith('closed ')) closeDone && closeDone(l.slice(7));
   else if (l.startsWith('win ') && listBuf) listBuf.push(l.slice(4));
   else if (l === 'listend' && listBuf) { const b = listBuf; listBuf = null; listDone && listDone(b); }
   else if (l.startsWith('log ')) log('pds-Andocken:', l.slice(4));
@@ -86,6 +88,15 @@ function list() {
   return new Promise(res => { listBuf = []; listDone = res; send('list'); setTimeout(() => { if (listBuf) { const b = listBuf; listBuf = null; res(b); } }, 3000); });
 }
 const error = () => lastErr;
+// pds beim Beenden der App sauber schließen (Rückfrage „Ja“ beantwortet der Helfer); Ergebnis: 'ok', 'nicht offen' oder Grund
+function close(ms) {
+  if (!proc) return Promise.resolve('kein Helfer');
+  return new Promise(res => {
+    const t = setTimeout(() => { closeDone = null; res('Zeit abgelaufen'); }, ms);
+    closeDone = v => { clearTimeout(t); closeDone = null; res(v); };
+    sent.dock = null; send('close');
+  });
+}
 
 // pds-Programm auf diesem Rechner suchen: Verknüpfungen auf dem Desktop und im Startmenü
 function findPds() {
@@ -111,4 +122,4 @@ function findPds() {
   return hits.sort((a, b) => (test(a) - test(b)) || (/\.lnk$/i.test(b) - /\.lnk$/i.test(a)) || a.length - b.length);   // Testumgebung zuletzt
 }
 
-module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login, list, error };
+module.exports = { start, stop, setApp, dock, noTitle, front, scan, running, findPds, login, list, error, close };

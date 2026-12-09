@@ -112,6 +112,7 @@ function createWindow() {
   win.on('close', e => {             // Fenster schließen = ausblenden (wie bei Mac-Programmen üblich); Beenden mit Cmd+Q
     clearTimeout(saveT);
     if (!win.isMinimized() && !win.isMaximized() && !win.isFullScreen()) { const b = win.getBounds(); cfg.save({ winState: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: false, fullscreen: false } }); }
+    if (IS_WIN && !quitting && winPdsOpen()) { e.preventDefault(); winCloseAndQuit(); return; }   // erst pds schließen, dann die App
     if (IS_MAC && !quitting) { e.preventDefault(); if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide(); }
   });
 
@@ -1360,6 +1361,7 @@ app.on('before-quit', e => {
   if (quitting) return;
   if (countdown) { e.preventDefault(); log('Beenden während der Wartezeit: VM jetzt herunterfahren'); shutdownAndQuit(); return; }   // nochmal Beenden: nicht weiter warten
   if (pdsOn() && pds.managed) { e.preventDefault(); if (!win.isVisible()) win.show(); askQuit(); return; }
+  if (winPdsOpen()) { e.preventDefault(); winCloseAndQuit(); return; }
   quitting = true;
 });
 
@@ -1373,6 +1375,16 @@ app.on('will-quit', () => {
 });   // pds wieder freigeben (Titelleiste zurück usw.)
 
 /* ---------------- pds als Tab unter Windows ---------------- */
+// Beim Beenden (nicht beim Update – dort setzt die App quitting selbst) pds zuerst schließen und seine Rückfrage mit Ja beantworten
+const winPdsOpen = () => IS_WIN && !!winpds && winpds.running() && ['main', 'login'].includes(wp.state);
+let winClosing = false;
+async function winCloseAndQuit() {
+  if (winClosing) return; winClosing = true;
+  log('Beenden: pds wird zuerst geschlossen');
+  const r = await winpds.close(30000);
+  log('pds beim Beenden:', r === 'ok' ? 'geschlossen' : r);
+  quitting = true; app.quit();
+}
 // pds läuft als eigenes Programm. pvb-dock (winpds.js) legt sein Fenster genau in den Inhaltsbereich der App.
 const wp = { state: 'none', startT: null, pending: null, wantShow: false, started: 0, auto: false, wasReady: false, msgT: null };
 function winSync() {
