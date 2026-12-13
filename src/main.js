@@ -166,7 +166,7 @@ function makeView(id, tab) {
     webPreferences: {
       partition: 'persist:' + id, contextIsolation: true, sandbox: true, spellcheck: false,
       ...(id === 'board' ? { preload: path.join(__dirname, 'board-preload.js'), backgroundThrottling: false } : {}),
-      ...(id === 'pds' ? { backgroundThrottling: false } : {})   // sonst antwortet Guacamole im Hintergrund zu langsam und die VM-Verbindung reißt ab
+      ...(id === 'pds' ? { preload: path.join(__dirname, 'pds-preload.js'), backgroundThrottling: false } : {})   // sonst antwortet Guacamole im Hintergrund zu langsam und die VM-Verbindung reißt ab
     }
   });
   v.setBackgroundColor(id === 'pds' ? '#000000' : '#ffffff');

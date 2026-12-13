@@ -34,8 +34,15 @@ If fso.FileExists(HELFER) Then
 End If
 
 ' --- 3. pds ---
-If PdsFenster() Then WScript.Quit
-BeendeReste
+' Beim Wiederverbinden laeuft pds meist schon: dann nichts tun. Das Fenster ist direkt nach dem Verbinden
+' manchmal kurz nicht zu erkennen - deshalb bis zu 20 s nachsehen, bevor ein pds ohne Fenster beendet wird.
+If JavawLaeuft() Then
+  For i = 1 To 20
+    If PdsFenster() Or HelferSiehtPds() Then WScript.Quit
+    WScript.Sleep 1000
+  Next
+  BeendeReste
+End If
 sh.CurrentDirectory = PDS_DIR
 sh.Run """" & PDS_DIR & "\pdsjre\bin\javaw.exe"" -jar pdslauncher.jar " & PDS_URL, 1, False
 WScript.Quit
@@ -67,6 +74,36 @@ Function PdsFenster()
     End If
   Loop
   f.Close
+End Function
+
+' Laeuft ein pds (javaw) des Benutzers?
+Function JavawLaeuft()
+  Dim wmi, pr, u, d
+  JavawLaeuft = False
+  Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+  For Each pr In wmi.ExecQuery("SELECT * FROM Win32_Process WHERE Name='javaw.exe'")
+    If pr.GetOwner(u, d) = 0 Then
+      If LCase(u) = LCase(net.UserName) Then JavawLaeuft = True
+    End If
+  Next
+End Function
+
+' Der Helfer sieht die Fenster dieser Sitzung zuverlaessiger als tasklist: meldet er ein pds-Fenster?
+Function HelferSiehtPds()
+  Dim x
+  HelferSiehtPds = False
+  On Error Resume Next
+  Set x = CreateObject("MSXML2.ServerXMLHTTP.6.0")
+  x.setTimeouts 1000, 1000, 1500, 1500
+  x.Open "GET", "http://127.0.0.1:8091/status", False
+  x.Send
+  If Err.Number = 0 Then
+    If x.Status = 200 Then
+      If InStr(1, Replace(x.responseText, " ", ""), """pds"":true", 1) > 0 Then HelferSiehtPds = True
+    End If
+  End If
+  Err.Clear
+  On Error GoTo 0
 End Function
 
 ' pds-Reste ohne Fenster (z. B. nach getrennter Sitzung) beenden

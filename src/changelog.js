@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.50', d: '14.12.2026', items: [
+    { t: 'fehler', s: 'Mac: Die Verbindung zu pds reißt nicht mehr ab, wenn man länger nicht im pds-Tab ist oder das Fenster verdeckt ist.' },
+  ] },
   { v: '1.6.49', d: '13.12.2026', items: [
     { t: 'besser', s: 'Mac: pds verbindet sich beim Öffnen der App im Hintergrund mit der VM und meldet sich an – ohne dass man den pds-Tab öffnen muss. Öffnet man ihn während des Starts, zeigt er den Ladebildschirm.' },
   ] },
