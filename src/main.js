@@ -247,10 +247,15 @@ function layout() {
   const cur = boot.on || settingsOpen || modalOpen || updInstalling() || (active === 'pds' && pds.phase !== 'ready') ? null : curView();
   const top = BAR_H + (active === 'vcom' ? SUB_H + (find.open ? FIND_H : 0) : 0);
   for (const v of allViews()) {
-    const show = v === cur;
-    v.setVisible(show);
+    const show = v === cur, bgPds = !show && v === views.pds && IS_MAC && !quitting;
+    v.setVisible(show || bgPds);
     if (show) v.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
-    else if (v === views.pds) v.setBounds({ x: 0, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) });   // pds auch im Hintergrund in voller Größe (Guacamole/VM-Sitzung)
+    else if (v === views.pds) {
+      // pds im Hintergrund: in voller Größe, aber rechts außerhalb des Fensters und dabei „sichtbar“. Ein versteckter Tab
+      // zeichnet nicht – dann bestätigt Guacamole keine Bilder, die VM-Sitzung steht und pds startet erst beim Öffnen des Tabs.
+      if (bgPds) { v.setBounds({ x: w + 200, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) }); }
+      else v.setBounds({ x: 0, y: BAR_H, width: w, height: Math.max(0, h - BAR_H) });
+    }
   }
   sendState();
   winSync();

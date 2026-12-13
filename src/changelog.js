@@ -1,6 +1,9 @@
 // Änderungsverlauf der App – neueste Version oben. Bei jedem Update hier einen Eintrag ergänzen.
 // t: 'neu' | 'besser' | 'fehler'
 module.exports = [
+  { v: '1.6.49', d: '13.12.2026', items: [
+    { t: 'besser', s: 'Mac: pds verbindet sich beim Öffnen der App im Hintergrund mit der VM und meldet sich an – ohne dass man den pds-Tab öffnen muss. Öffnet man ihn während des Starts, zeigt er den Ladebildschirm.' },
+  ] },
   { v: '1.6.48', d: '09.12.2026', items: [
     { t: 'neu', s: 'Windows: Beim Beenden der App wird pds zuerst geschlossen und seine Rückfrage mit „Ja“ bestätigt. Bei einem Update läuft pds weiter.' },
   ] },
